@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { dateKey, getState, latestWeight, setSettings, setWeight, toast, useStore } from '../store'
+import { dateKey, dayCalories, getState, latestWeight, setSettings, setWeight, toast, useStore } from '../store'
 import { Btn, Chips, Field, IconBtn, spring } from './common'
 import { Icon } from './fx'
+import { WavyRing } from './shapes'
 
 const ACTIVITY_MULT = {
   sedentary: 1.2,
@@ -15,7 +16,10 @@ export function BodyMetrics() {
   const today = dateKey()
   const st = useStore(s => s.settings)
   const days = useStore(s => s.days)
-  const todayWeight = days[today]?.weightKg
+  const todayDay = days[today]
+  const todayWeight = todayDay?.weightKg
+  const activeKcal = todayDay?.activeKcal || 0
+  const eatenKcal = dayCalories(todayDay)
   const lastW = useMemo(() => latestWeight(getState()), [days])
 
   const heightCm = st.heightCm || 0
@@ -273,6 +277,56 @@ export function BodyMetrics() {
               )}
             </div>
           </div>
+
+          {isLosing && (() => {
+            const burnGoal = Math.max(1, burnExtra)
+            const burnPct = Math.min(1, activeKcal / burnGoal)
+            const burnHit = activeKcal >= burnExtra
+            const burnLeft = Math.max(0, burnExtra - activeKcal)
+            return (
+              <div className="sync-box" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', width: 152, height: 152, flexShrink: 0, margin: '0 auto' }}>
+                  <WavyRing
+                    value={burnPct}
+                    size={152}
+                    stroke={11}
+                    amp={3}
+                    waves={12}
+                    color={burnHit ? 'var(--primary)' : 'var(--tertiary)'}
+                    track="var(--surface-container-highest)"
+                  />
+                  <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 14 }}>
+                    <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.05 }}>{dailyDeficit.toLocaleString()}</div>
+                    <div className="small muted" style={{ fontSize: 11, fontWeight: 600 }}>kcal/day deficit</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, color: burnHit ? 'var(--primary)' : 'var(--tertiary)' }}>
+                      {burnHit ? 'Burn hit!' : `${activeKcal}/${burnExtra} burned`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grow" style={{ minWidth: 200 }}>
+                  <div className="overline">DAILY CALORIE LOSS RING</div>
+                  <div className="title" style={{ marginTop: 2 }}>
+                    Lose {dailyDeficit.toLocaleString()} kcal / day
+                  </div>
+                  <div className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>
+                    Based on <b>BMI {bmi.toFixed(1)}</b> ({bmiLabel}) to lose <b>{weeklyLoss} kg/wk</b>:
+                  </div>
+                  <div className="small" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div>
+                      <Icon n="local_fire_department" style={{ fontSize: 14, color: 'var(--tertiary)', verticalAlign: '-2px' }} />{' '}
+                      <b>Movement Burn:</b> {activeKcal.toLocaleString()} / {burnExtra.toLocaleString()} kcal{' '}
+                      <span className="muted">({burnHit ? 'goal reached' : `${burnLeft} kcal left`})</span>
+                    </div>
+                    <div>
+                      <Icon n="restaurant" style={{ fontSize: 14, color: 'var(--primary)', verticalAlign: '-2px' }} />{' '}
+                      <b>Food Cut:</b> −{foodCut.toLocaleString()} kcal <span className="muted">(Eat {recKcal.toLocaleString()} kcal{eatenKcal > 0 ? ` · ${eatenKcal.toLocaleString()} eaten` : ''})</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
 
           {isLosing && (
             <div className="sync-box" style={{ padding: 12 }}>
