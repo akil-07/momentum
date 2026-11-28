@@ -3,7 +3,63 @@ import { AnimatePresence, motion } from 'motion/react'
 import { dateKey, dayCalories, getState, latestWeight, setSettings, setWeight, toast, useStore } from '../store'
 import { Btn, Chips, Field, IconBtn, spring } from './common'
 import { Icon } from './fx'
-import { WavyRing } from './shapes'
+
+function AppleFitnessRings({
+  outerPct,
+  innerPct,
+  outerColor = '#FA114F',
+  innerColor = '#92E82A',
+  size = 160,
+}: {
+  outerPct: number
+  innerPct: number
+  outerColor?: string
+  innerColor?: string
+  size?: number
+}) {
+  const c = size / 2
+  const stroke = 15
+  const gap = 4
+  const r1 = c - stroke / 2 - 4
+  const r2 = r1 - stroke - gap
+  const c1 = 2 * Math.PI * r1
+  const c2 = 2 * Math.PI * r2
+  const p1 = Math.max(0.015, Math.min(1, outerPct))
+  const p2 = Math.max(0.015, Math.min(1, innerPct))
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)', display: 'block' }}>
+      {/* Outer Ring Track & Fill (Burn / Move) */}
+      <circle cx={c} cy={c} r={r1} fill="none" stroke={outerColor} strokeOpacity={0.18} strokeWidth={stroke} />
+      <circle
+        cx={c}
+        cy={c}
+        r={r1}
+        fill="none"
+        stroke={outerColor}
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={c1}
+        strokeDashoffset={c1 * (1 - p1)}
+        style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)', filter: `drop-shadow(0 0 6px ${outerColor}55)` }}
+      />
+      {/* Inner Ring Track & Fill (Calorie Budget / Deficit) */}
+      <circle cx={c} cy={c} r={r2} fill="none" stroke={innerColor} strokeOpacity={0.18} strokeWidth={stroke} />
+      <circle
+        cx={c}
+        cy={c}
+        r={r2}
+        fill="none"
+        stroke={innerColor}
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={c2}
+        strokeDashoffset={c2 * (1 - p2)}
+        style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)', filter: `drop-shadow(0 0 6px ${innerColor}55)` }}
+      />
+    </svg>
+  )
+}
 
 const ACTIVITY_MULT = {
   sedentary: 1.2,
@@ -283,44 +339,51 @@ export function BodyMetrics() {
             const burnPct = Math.min(1, activeKcal / burnGoal)
             const burnHit = activeKcal >= burnExtra
             const burnLeft = Math.max(0, burnExtra - activeKcal)
+
+            const foodPct = recKcal > 0 ? Math.min(1, eatenKcal / recKcal) : 0
+            const foodOver = eatenKcal > recKcal
+            const foodLeft = Math.max(0, recKcal - eatenKcal)
+            const innerCol = foodOver ? '#FF453A' : '#92E82A'
+
             return (
-              <div className="sync-box" style={{ padding: 14, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-                <div style={{ position: 'relative', width: 152, height: 152, flexShrink: 0, margin: '0 auto' }}>
-                  <WavyRing
-                    value={burnPct}
-                    size={152}
-                    stroke={11}
-                    amp={3}
-                    waves={12}
-                    color={burnHit ? 'var(--primary)' : 'var(--tertiary)'}
-                    track="var(--surface-container-highest)"
+              <div className="sync-box" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+                <div style={{ position: 'relative', width: 160, height: 160, flexShrink: 0, margin: '0 auto' }}>
+                  <AppleFitnessRings
+                    outerPct={burnPct}
+                    innerPct={foodPct}
+                    outerColor="#FA114F"
+                    innerColor={innerCol}
+                    size={160}
                   />
-                  <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 14 }}>
-                    <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.05 }}>{dailyDeficit.toLocaleString()}</div>
-                    <div className="small muted" style={{ fontSize: 11, fontWeight: 600 }}>kcal/day deficit</div>
-                    <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4, color: burnHit ? 'var(--primary)' : 'var(--tertiary)' }}>
-                      {burnHit ? 'Burn hit!' : `${activeKcal}/${burnExtra} burned`}
-                    </div>
+                  <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', pointerEvents: 'none' }}>
+                    <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.1 }}>−{dailyDeficit.toLocaleString()}</div>
+                    <div style={{ fontSize: 10, fontWeight: 600, opacity: 0.75 }}>kcal deficit</div>
                   </div>
                 </div>
 
                 <div className="grow" style={{ minWidth: 200 }}>
-                  <div className="overline">DAILY CALORIE LOSS RING</div>
+                  <div className="overline">DAILY ACTIVITY &amp; DEFICIT RINGS</div>
                   <div className="title" style={{ marginTop: 2 }}>
                     Lose {dailyDeficit.toLocaleString()} kcal / day
                   </div>
-                  <div className="small muted" style={{ marginTop: 4, lineHeight: 1.5 }}>
-                    Based on <b>BMI {bmi.toFixed(1)}</b> ({bmiLabel}) to lose <b>{weeklyLoss} kg/wk</b>:
+                  <div className="small muted" style={{ marginTop: 3, marginBottom: 10 }}>
+                    BMI <b>{bmi.toFixed(1)}</b> ({bmiLabel}) · Pace: <b>{weeklyLoss} kg/wk</b>
                   </div>
-                  <div className="small" style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div>
-                      <Icon n="local_fire_department" style={{ fontSize: 14, color: 'var(--tertiary)', verticalAlign: '-2px' }} />{' '}
-                      <b>Movement Burn:</b> {activeKcal.toLocaleString()} / {burnExtra.toLocaleString()} kcal{' '}
-                      <span className="muted">({burnHit ? 'goal reached' : `${burnLeft} kcal left`})</span>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 99, background: '#FA114F', flexShrink: 0, boxShadow: '0 0 6px #FA114F88' }} />
+                      <div className="grow">
+                        <b>Burn Ring:</b> {activeKcal.toLocaleString()} / {burnExtra.toLocaleString()} kcal{' '}
+                        <span className="small muted">({burnHit ? 'Goal hit!' : `${burnLeft} kcal left`})</span>
+                      </div>
                     </div>
-                    <div>
-                      <Icon n="restaurant" style={{ fontSize: 14, color: 'var(--primary)', verticalAlign: '-2px' }} />{' '}
-                      <b>Food Cut:</b> −{foodCut.toLocaleString()} kcal <span className="muted">(Eat {recKcal.toLocaleString()} kcal{eatenKcal > 0 ? ` · ${eatenKcal.toLocaleString()} eaten` : ''})</span>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 99, background: innerCol, flexShrink: 0, boxShadow: `0 0 6px ${innerCol}88` }} />
+                      <div className="grow">
+                        <b>Calorie Budget:</b> {eatenKcal.toLocaleString()} / {recKcal.toLocaleString()} kcal{' '}
+                        <span className="small muted">({foodOver ? `${(eatenKcal - recKcal).toLocaleString()} over` : `${foodLeft.toLocaleString()} left`})</span>
+                      </div>
                     </div>
                   </div>
                 </div>
