@@ -3,13 +3,14 @@ import { AnimatePresence, motion } from 'motion/react'
 import { dateKey, dayCalories, getState, latestWeight, setSettings, setWeight, toast, useStore } from '../store'
 import { Btn, Chips, Field, IconBtn, spring } from './common'
 import { Icon } from './fx'
+import { WavyRing } from './shapes'
 
 function AppleFitnessRings({
   outerPct,
   innerPct,
   outerColor = '#FA114F',
   innerColor = '#92E82A',
-  size = 160,
+  size = 168,
 }: {
   outerPct: number
   innerPct: number
@@ -17,47 +18,34 @@ function AppleFitnessRings({
   innerColor?: string
   size?: number
 }) {
-  const c = size / 2
-  const stroke = 15
-  const gap = 4
-  const r1 = c - stroke / 2 - 4
-  const r2 = r1 - stroke - gap
-  const c1 = 2 * Math.PI * r1
-  const c2 = 2 * Math.PI * r2
-  const p1 = Math.max(0.015, Math.min(1, outerPct))
-  const p2 = Math.max(0.015, Math.min(1, innerPct))
-
+  const innerSize = size - 46
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)', display: 'block' }}>
-      {/* Outer Ring Track & Fill (Burn / Move) */}
-      <circle cx={c} cy={c} r={r1} fill="none" stroke={outerColor} strokeOpacity={0.18} strokeWidth={stroke} />
-      <circle
-        cx={c}
-        cy={c}
-        r={r1}
-        fill="none"
-        stroke={outerColor}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={c1}
-        strokeDashoffset={c1 * (1 - p1)}
-        style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)', filter: `drop-shadow(0 0 6px ${outerColor}55)` }}
-      />
-      {/* Inner Ring Track & Fill (Calorie Budget / Deficit) */}
-      <circle cx={c} cy={c} r={r2} fill="none" stroke={innerColor} strokeOpacity={0.18} strokeWidth={stroke} />
-      <circle
-        cx={c}
-        cy={c}
-        r={r2}
-        fill="none"
-        stroke={innerColor}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={c2}
-        strokeDashoffset={c2 * (1 - p2)}
-        style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)', filter: `drop-shadow(0 0 6px ${innerColor}55)` }}
-      />
-    </svg>
+    <div style={{ position: 'relative', width: size, height: size, display: 'grid', placeItems: 'center' }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', filter: `drop-shadow(0 0 6px ${outerColor}44)` }}>
+        <WavyRing
+          value={Math.max(0.025, Math.min(1, outerPct))}
+          size={size}
+          stroke={12}
+          amp={3.2}
+          waves={14}
+          color={outerColor}
+          track={`${outerColor}2E`}
+          speed={1.1}
+        />
+      </div>
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', filter: `drop-shadow(0 0 6px ${innerColor}44)` }}>
+        <WavyRing
+          value={Math.max(0.025, Math.min(1, innerPct))}
+          size={innerSize}
+          stroke={12}
+          amp={2.6}
+          waves={10}
+          color={innerColor}
+          track={`${innerColor}2E`}
+          speed={-1.1}
+        />
+      </div>
+    </div>
   )
 }
 
