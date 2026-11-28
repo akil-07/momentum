@@ -1,0 +1,336 @@
+import { useMemo, useState } from 'react'
+import { dateKey, dayCalories, getState, latestWeight, liveMeals, setSettings, useStore } from '../store'
+import { Btn, Chips, Field, spring } from './common'
+import { Icon } from './fx'
+import { motion } from 'motion/react'
+
+interface CoachReply {
+  verdict: 'good' | 'caution' | 'warn'
+  headline: string
+  summary: string
+  warning?: string
+  alternatives: string[]
+  questions: string[]
+}
+
+interface ChatTurn {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  reply?: CoachReply
+}
+
+const QUICK_CRAVINGS = [
+  'I am craving something sweet right now',
+  'I want to eat fast food / fried snacks',
+  'I am hungry right now, what should I eat?',
+  'Suggest a high-protein low-calorie snack',
+]
+
+function timeContext(d = new Date()) {
+  const h = d.getHours()
+  const label = h < 5 ? 'Late night / past midnight'
+    : h < 11 ? 'Morning'
+    : h < 15 ? 'Midday / Lunch window'
+    : h < 18 ? 'Afternoon'
+    : h < 22 ? 'Evening / Dinner window'
+    : 'Night (near bedtime)'
+  return {
+    timeStr: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    period: label,
+    hour: h,
+  }
+}
+
+export function FitnessCoach() {
+  const today = dateKey()
+  const st = useStore(s => s.settings)
+  const days = useStore(s => s.days)
+  const d = days[today]
+
+  const visionProvider = st.visionProvider || 'gemini'
+  const visionKey = st.visionKey || ''
+
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
+  const [turns, setTurns] = useState<ChatTurn[]>([])
+  const [keyInput, setKeyInput] = useState(visionKey)
+  const [provInput, setProvInput] = useState<'gemini' | 'openai'>(visionProvider)
+
+  const meals = liveMeals(d)
+  const eatenKcal = dayCalories(d)
+  const calTarget = st.calorieTarget || 2000
+  const remainingKcal = calTarget - eatenKcal
+  const totalP = meals.reduce((s, m) => s + (m.protein || 0), 0)
+  const totalC = meals.reduce((s, m) => s + (m.carbs || 0), 0)
+  const totalF = meals.reduce((s, m) => s + (m.fat || 0), 0)
+
+  const lastW = useMemo(() => latestWeight(getState()), [days])
+  const curKg = d?.weightKg ?? lastW?.kg ?? 0
+  const pTarget = curKg > 0 ? Math.round(curKg * 1.8) : Math.round((calTarget * 0.25) / 4)
+  const steps = d?.steps || 0
+  const stepsTarget = st.stepsTarget || 10000
+  const activeKcal = d?.activeKcal || 0
+  const heightCm = st.heightCm || 0
+  const bmi = heightCm > 0 && curKg > 0 ? (curKg / ((heightCm / 100) ** 2)).toFixed(1) : 'unknown'
+
+  const tc = timeContext()
+
+  const buildSystemPrompt = () => {
+    const nowTc = timeContext()
+    const mealList = meals.length
+      ? meals.map(m => `- ${new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${m.name} (${m.kcal} kcal, P:${m.protein || 0}g C:${m.carbs || 0}g F:${m.fat || 0}g)`).join('\n')
+      : 'None logged yet today.'
+
+    return `You are a supportive, direct, evidence-based personal Nutrition & Craving Trainer inside Momentum.
+The user is talking to you about a food craving or meal they are about to eat right now.
+
+USER'S LIVE STATE RIGHT NOW:
+- Current local time: ${nowTc.timeStr} (${nowTc.period})
+- Body: ${curKg ? `${curKg} kg` : 'weight not set'}, ${heightCm ? `${heightCm} cm` : 'height not set'}, BMI: ${bmi}
+- Weekly goal: Lose ${st.weeklyLossKg || 0.5} kg/week
+- Daily Calorie Budget: ${calTarget} kcal | Eaten so far: ${eatenKcal} kcal | Remaining: ${remainingKcal} kcal
+- Macros eaten today: Protein ${totalP}g / ${pTarget}g target | Carbs ${totalC}g | Fat ${totalF}g
+- Movement today: ${steps.toLocaleString()} / ${stepsTarget.toLocaleString()} steps | Active Burn: ${activeKcal} kcal
+- Meals already eaten today:
+${mealList}
+
+YOUR JOB:
+1. Evaluate whether eating what they're craving/asking about is GOOD, CAUTION, or WARN right now given:
+   - Their remaining calories (${remainingKcal} kcal) and protein gap (${Math.max(0, pTarget - totalP)}g left)
+   - Their steps/active burn today
+   - The EXACT TIME OF DAY (${nowTc.timeStr} - ${nowTc.period}): e.g. warn clearly if it's late night/past 10 PM or midnight (poor sleep/digestion/mindless snacking), or guide them if it's normal meal time.
+2. Give a short, practical summary of how it fits their diet today.
+3. Warn them clearly if it will break their deficit or hurt sleep/fat loss, OR reassure them if it fits cleanly.
+4. Suggest 2-3 specific smart alternatives / portion fixes (including Indian & common options when relevant).
+5. Ask 2 short, helpful coaching questions to understand their craving (e.g. "Are you physically hungry or bored/stressed?", "Would a smaller portion or protein-first swap satisfy you?").
+
+Return ONLY valid JSON matching this exact schema:
+{
+  "verdict": "good" | "caution" | "warn",
+  "headline": "Short 4-7 word verdict",
+  "summary": "2-3 sentences explaining if it fits their current calories, protein, steps, and time of day.",
+  "warning": "Clear warning if risky (late night, calorie overflow, low protein), or empty string if fine",
+  "alternatives": ["Actionable swap or portion tip 1", "Actionable swap or tip 2"],
+  "questions": ["Follow-up question 1?", "Follow-up question 2?"]
+}`
+  }
+
+  const sendMessage = async (msgText: string, overrideKey?: string, overrideProv?: 'gemini' | 'openai') => {
+    const text = msgText.trim()
+    const key = (overrideKey ?? visionKey).replace(/\s+/g, '')
+    const prov = overrideProv ?? visionProvider
+    if (!text || !key || loading) return
+
+    const userTurn: ChatTurn = { id: `u-${Date.now()}`, role: 'user', text }
+    const nextTurns = [...turns, userTurn]
+    setTurns(nextTurns)
+    setInput('')
+    setErr('')
+    setLoading(true)
+
+    const apiMessages = nextTurns.map(t => ({
+      role: t.role,
+      content: t.role === 'assistant' && t.reply ? JSON.stringify(t.reply) : t.text,
+    }))
+
+    try {
+      const res = await fetch('/api/fitness-coach', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          apiKey: key,
+          provider: prov,
+          systemPrompt: buildSystemPrompt(),
+          messages: apiMessages,
+        }),
+      })
+      const data = await res.json().catch(() => ({})) as { text?: string; error?: string }
+      if (!res.ok || !data.text) {
+        throw new Error(data.error || `Trainer request failed (${res.status})`)
+      }
+      const cleaned = data.text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
+      const match = cleaned.match(/\{[\s\S]*\}/)
+      if (!match) throw new Error('Trainer returned an unexpected response')
+      const parsed = JSON.parse(match[0]) as CoachReply
+
+      const reply: CoachReply = {
+        verdict: parsed.verdict === 'good' || parsed.verdict === 'warn' ? parsed.verdict : 'caution',
+        headline: String(parsed.headline || 'Coach check-in'),
+        summary: String(parsed.summary || ''),
+        warning: parsed.warning ? String(parsed.warning) : '',
+        alternatives: Array.isArray(parsed.alternatives) ? parsed.alternatives.map(String) : [],
+        questions: Array.isArray(parsed.questions) ? parsed.questions.map(String) : [],
+      }
+
+      setTurns(prev => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: reply.summary, reply }])
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const verdictStyle = (v: CoachReply['verdict']) => {
+    if (v === 'good') return { bg: 'var(--primary-container)', fg: 'var(--on-primary-container)', icon: 'check_circle', label: 'Good to eat' }
+    if (v === 'warn') return { bg: 'var(--error-container)', fg: 'var(--on-error-container)', icon: 'warning', label: 'Warning' }
+    return { bg: 'var(--tertiary-container)', fg: 'var(--on-tertiary-container)', icon: 'info', label: 'Caution' }
+  }
+
+  return (
+    <section className="card" aria-label="Craving and Diet Trainer">
+      <div className="card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <h2 className="title"><Icon n="psychology" fill /> Craving &amp; Diet Trainer</h2>
+        <span className="small muted">
+          {tc.timeStr} · <b>{remainingKcal.toLocaleString()} kcal</b> left · <b>{Math.max(0, pTarget - totalP)}g</b> protein left
+        </span>
+      </div>
+
+      {!visionKey ? (
+        <div className="sync-box" style={{ padding: 12, marginTop: 8 }}>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            Connect your free Gemini API key once to chat with your Craving &amp; Diet Trainer (same key as Scan Food).
+          </p>
+          <Chips
+            value={provInput}
+            onChange={v => setProvInput(v)}
+            options={[{ v: 'gemini' as const, label: 'Gemini (Free)' }, { v: 'openai' as const, label: 'OpenAI' }]}
+          />
+          <Field label={provInput === 'gemini' ? 'Gemini API Key' : 'OpenAI API Key'}>
+            <input
+              type="password"
+              value={keyInput}
+              onChange={e => setKeyInput(e.target.value)}
+              placeholder={provInput === 'gemini' ? 'AIzaSy...' : 'sk-...'}
+            />
+          </Field>
+          <Btn
+            size="sm"
+            icon="check"
+            disabled={!keyInput.trim()}
+            onClick={() => setSettings({ visionProvider: provInput, visionKey: keyInput.trim() })}
+          >
+            Save Key
+          </Btn>
+        </div>
+      ) : (
+        <>
+          <p className="small muted" style={{ margin: '6px 0 10px' }}>
+            Craving something or about to eat? Tell your trainer — it checks your remaining calories, protein, steps, and the time of day before giving a verdict.
+          </p>
+
+          {/* Quick Craving Chips */}
+          {turns.length === 0 && (
+            <div className="row wrap" style={{ gap: 6, marginBottom: 10 }}>
+              {QUICK_CRAVINGS.map(q => (
+                <button key={q} type="button" className="chip mini" onClick={() => void sendMessage(q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Chat History */}
+          {turns.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 12 }}>
+              {turns.map(t => {
+                if (t.role === 'user') {
+                  return (
+                    <div key={t.id} style={{ alignSelf: 'flex-end', maxWidth: '85%', padding: '8px 12px', borderRadius: 14, background: 'var(--primary)', color: 'var(--on-primary)', fontSize: 13, fontWeight: 500 }}>
+                      {t.text}
+                    </div>
+                  )
+                }
+                const r = t.reply!
+                const vs = verdictStyle(r.verdict)
+                return (
+                  <motion.div
+                    key={t.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={spring}
+                    className="sync-box"
+                    style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
+                  >
+                    <div className="row wrap" style={{ gap: 8 }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px', borderRadius: 999, background: vs.bg, color: vs.fg, fontSize: 11, fontWeight: 700 }}>
+                        <Icon n={vs.icon} style={{ fontSize: 14 }} /> {vs.label}
+                      </span>
+                      <b style={{ fontSize: 14 }}>{r.headline}</b>
+                    </div>
+
+                    <div className="small" style={{ lineHeight: 1.5 }}>{r.summary}</div>
+
+                    {r.warning && (
+                      <div style={{ padding: '8px 10px', borderRadius: 10, background: 'var(--error-container)', color: 'var(--on-error-container)', fontSize: 12, fontWeight: 600 }}>
+                        <Icon n="warning" style={{ fontSize: 14, verticalAlign: '-2px' }} /> {r.warning}
+                      </div>
+                    )}
+
+                    {r.alternatives.length > 0 && (
+                      <div style={{ fontSize: 12 }}>
+                        <div className="muted" style={{ fontWeight: 700, marginBottom: 3 }}>Better options / swaps:</div>
+                        <ul style={{ margin: 0, paddingLeft: 16, lineHeight: 1.5 }}>
+                          {r.alternatives.map((a, idx) => <li key={idx}>{a}</li>)}
+                        </ul>
+                      </div>
+                    )}
+
+                    {r.questions.length > 0 && (
+                      <div style={{ paddingTop: 4 }}>
+                        <div className="small muted" style={{ fontWeight: 700, marginBottom: 4 }}>Coach asks:</div>
+                        <div className="row wrap" style={{ gap: 6 }}>
+                          {r.questions.map((q, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              className="chip mini"
+                              style={{ textAlign: 'left', whiteSpace: 'normal', height: 'auto', padding: '5px 10px' }}
+                              onClick={() => setInput(`Re: "${q}" — `)}
+                            >
+                              {q}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                )
+              })}
+            </div>
+          )}
+
+          {loading && (
+            <div className="small muted" style={{ marginBottom: 10 }}>
+              <span className="spin" style={{ display: 'inline-block', verticalAlign: '-3px', marginRight: 6 }}>
+                <Icon n="progress_activity" />
+              </span>
+              Checking your calories, macros, steps &amp; time of day…
+            </div>
+          )}
+
+          {err && <p className="small err" style={{ margin: '0 0 8px' }}>{err}</p>}
+
+          {/* Input Bar */}
+          <form
+            onSubmit={e => { e.preventDefault(); void sendMessage(input) }}
+            className="row"
+            style={{ gap: 8 }}
+          >
+            <input
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              placeholder="e.g. I'm craving Maggi / ice cream / 2 samosas..."
+              style={{ flex: 1, minWidth: 0, padding: '8px 12px', borderRadius: 12, background: 'var(--surface-container-highest)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 13 }}
+            />
+            <Btn type="submit" size="sm" icon="send" disabled={!input.trim() || loading}>Ask</Btn>
+            {turns.length > 0 && (
+              <Btn type="button" size="sm" kind="text" onClick={() => setTurns([])}>Clear</Btn>
+            )}
+          </form>
+        </>
+      )}
+    </section>
+  )
+}

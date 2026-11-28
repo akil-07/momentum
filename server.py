@@ -350,6 +350,59 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split('?')[0]
         if not path.startswith('/api/'):
             return self.json(404, {'error': 'not found'})
+        if path == '/api/fitness-coach':
+            b = self.body(512 * 1024)
+            if b is None:
+                return
+            key = re.sub(r'\s+', '', str(b.get('apiKey') or ''))
+            provider = str(b.get('provider') or 'gemini')
+            sys_p = str(b.get('systemPrompt') or '')
+            msgs = b.get('messages') or []
+            if not key:
+                return self.json(400, {'error': 'Missing API key'})
+            if provider == 'openai':
+                req = urllib.request.Request(
+                    'https://api.openai.com/v1/chat/completions',
+                    data=json.dumps({
+                        'model': 'gpt-4o-mini',
+                        'temperature': 0.4,
+                        'response_format': {'type': 'json_object'},
+                        'messages': [{'role': 'system', 'content': sys_p}] + list(msgs),
+                    }).encode('utf-8'),
+                    headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'},
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        data = json.loads(r.read().decode('utf-8'))
+                        return self.json(200, {'text': data['choices'][0]['message']['content']})
+                except urllib.error.HTTPError as e:
+                    return self.json(e.code, {'error': e.read().decode('utf-8', 'ignore')[:200] or f'OpenAI error {e.code}'})
+                except Exception as e:
+                    return self.json(500, {'error': str(e)})
+            contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content') or '')}]} for m in msgs]
+            for model in ('gemini-2.5-flash', 'gemini-2.0-flash'):
+                url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps({
+                        'system_instruction': {'parts': [{'text': sys_p}]},
+                        'contents': contents,
+                        'generationConfig': {'temperature': 0.4, 'responseMimeType': 'application/json'},
+                    }).encode('utf-8'),
+                    headers={'Content-Type': 'application/json'},
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        data = json.loads(r.read().decode('utf-8'))
+                        return self.json(200, {'text': data['candidates'][0]['content']['parts'][0]['text']})
+                except urllib.error.HTTPError as e:
+                    err_body = e.read().decode('utf-8', 'ignore')
+                    if e.code == 404 and model == 'gemini-2.5-flash':
+                        continue
+                    return self.json(e.code, {'error': err_body[:200] or f'Gemini error {e.code}'})
+                except Exception as e:
+                    return self.json(500, {'error': str(e)})
+            return self.json(500, {'error': 'Gemini request failed'})
         if path == '/api/vision':
             b = self.body(4 * 1024 * 1024)
             if b is None:

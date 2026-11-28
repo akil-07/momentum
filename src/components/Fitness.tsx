@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { addDays, dateKey, dayCalories, getState, latestWeight, liveMeals, removeMeal, setSettings, useStore } from '../store'
 import { BodyMetrics } from './BodyMetrics'
 import { CalorieTracker } from './CalorieTracker'
+import { FitnessCoach } from './FitnessCoach'
 import { IconBtn } from './common'
 import { Icon } from './fx'
 import { WavyBar } from './shapes'
@@ -158,6 +159,7 @@ export function Fitness() {
           </section>
 
           <BodyMetrics />
+          <FitnessCoach />
 
           {/* 7-Day Fitness & Nutrition History Table */}
           <section className="card" aria-label="7-day fitness history">
