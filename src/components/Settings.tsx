@@ -192,45 +192,22 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   return (
     <Sheet open={open} onClose={onClose} title="Settings">
       <div className="form">
-        <div className="field-label">Local server</div>
+        <div className="field-label">Cloud Sync</div>
         <SyncSection />
-        <div className="field-label">Season — exam weeks lighten every target</div>
-        <SeasonSection />
         <div className="field-label">App</div>
         <InstallSection />
         <Field label="Your name"><input value={st.name} onChange={e => setSettings({ name: e.target.value })} placeholder="What should I call you?" /></Field>
-        <div className="field-label">Daily work target (deep work + study + admin)</div>
-        <Chips value={st.workTarget} onChange={t => setSettings({ workTarget: t })} options={[3, 4, 5, 6, 7, 8, 10, 12].map(v => ({ v, label: v + 'h' }))} />
-        <div className="field-label">Calorie Scanner AI (Snap Meal)</div>
+        <div className="field-label">Calorie Scanner &amp; Diet Trainer AI</div>
         <div className="sync-box">
-          <p className="small muted" style={{ marginTop: 0 }}>Used by Snap Meal to detect dishes & calories from food photos. Get a free Gemini key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>aistudio.google.com/apikey</a>.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>Used by Scan Food and the Craving &amp; Diet Trainer. Get a free Gemini key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>aistudio.google.com/apikey</a>.</p>
           <Chips value={st.visionProvider || 'gemini'} onChange={v => setSettings({ visionProvider: v })} options={[{ v: 'gemini' as const, label: 'Gemini (Free)' }, { v: 'openai' as const, label: 'OpenAI' }]} />
           <Field label={(st.visionProvider || 'gemini') === 'gemini' ? 'Gemini API key' : 'OpenAI API key'}>
             <input type="password" value={st.visionKey || ''} onChange={e => setSettings({ visionKey: e.target.value })} placeholder={(st.visionProvider || 'gemini') === 'gemini' ? 'AIzaSy...' : 'sk-...'} />
           </Field>
         </div>
-        <div className="field-label">Streak strictness — % of tasks needed to keep a day</div>
-        <Chips value={st.threshold} onChange={t => setSettings({ threshold: t })} options={[60, 70, 80, 90, 100].map(v => ({ v, label: v + '%' }))} />
         <ThemeSection />
-        <div className="field-label">Pomodoro (work / break)</div>
-        <Chips value={`${st.pomoWork ?? 50}/${st.pomoBreak ?? 10}`} onChange={v => { const [w, b] = v.split('/').map(Number); setSettings({ pomoWork: w, pomoBreak: b, pomoLong: b * 2 }) }} options={['25/5', '50/10', '90/15'].map(v => ({ v, label: v }))} />
-        <Switch on={st.autoBreak !== false} onChange={v => setSettings({ autoBreak: v })} label="Automatic breaks in Focus mode, Pomodoro and CP practice / free solve / drills" />
-        {st.autoBreak !== false && <>
-          <div className="field-label">Break after this much work</div>
-          <Chips value={st.breakEvery ?? 55} onChange={v => setSettings({ breakEvery: v })} options={[45, 50, 55, 60, 90].map(v => ({ v, label: v + ' min' }))} />
-          <div className="field-label">Break length</div>
-          <Chips value={st.breakLen ?? 5} onChange={v => setSettings({ breakLen: v })} options={[5, 10, 15].map(v => ({ v, label: v + ' min' }))} />
-        </>}
-        <p className="small muted">The timer stops during a break and it's logged as a break, not work. Pomodoro takes it inside a work phase longer than this (90/15); shorter phases keep their own cycle. Mock rounds, real virtual rounds and live contests never break (real contest timing).</p>
-        <div className="field-label">Discipline bar — the day score you must hit to keep discipline rising</div>
-        <Chips value={st.disciplineBar ?? 85} onChange={v => setSettings({ disciplineBar: v })} options={[75, 85, 95].map(v => ({ v, label: v + '%' }))} />
-        <Switch on={st.coachAutoAdd !== false} onChange={v => setSettings({ coachAutoAdd: v })} label="Coach's assignments go straight into Today" />
         <Switch on={st.sound} onChange={v => setSettings({ sound: v })} label="Sound effects" />
         <Switch on={st.haptics} onChange={v => setSettings({ haptics: v })} label="Haptics (supported browsers)" />
-        {'Notification' in window && <Btn kind="outlined" icon="notifications_active" onClick={async () => {
-          const p = await Notification.requestPermission()
-          toast(p === 'granted' ? 'Reminders on — pinged at every block start and at 21:00 if your streak is at risk' : 'Notifications blocked in browser settings', p === 'granted' ? 'notifications_active' : 'notifications_off')
-        }}>Enable block reminders</Btn>}
         <div className="field-label">Backup</div>
         <div className="row wrap">
           <Btn kind="tonal" icon="download" onClick={dl}>Export</Btn>
