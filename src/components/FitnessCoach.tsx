@@ -17,6 +17,7 @@ interface ChatTurn {
   id: string
   role: 'user' | 'assistant'
   text: string
+  at: number
   reply?: CoachReply
 }
 
@@ -36,7 +37,7 @@ function timeContext(d = new Date()) {
     : h < 22 ? 'Evening / Dinner window'
     : 'Night (near bedtime)'
   return {
-    timeStr: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    timeStr: d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }),
     period: label,
     hour: h,
   }
@@ -123,7 +124,8 @@ Return ONLY valid JSON matching this exact schema:
     const prov = overrideProv ?? visionProvider
     if (!text || !key || loading) return
 
-    const userTurn: ChatTurn = { id: `u-${Date.now()}`, role: 'user', text }
+    const now = Date.now()
+    const userTurn: ChatTurn = { id: `u-${now}`, role: 'user', text, at: now }
     const nextTurns = [...turns, userTurn]
     setTurns(nextTurns)
     setInput('')
@@ -164,7 +166,8 @@ Return ONLY valid JSON matching this exact schema:
         questions: Array.isArray(parsed.questions) ? parsed.questions.map(String) : [],
       }
 
-      setTurns(prev => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: reply.summary, reply }])
+      const replyAt = Date.now()
+      setTurns(prev => [...prev, { id: `a-${replyAt}`, role: 'assistant', text: reply.summary, at: replyAt, reply }])
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -258,6 +261,9 @@ Return ONLY valid JSON matching this exact schema:
                         <Icon n={vs.icon} style={{ fontSize: 14 }} /> {vs.label}
                       </span>
                       <b style={{ fontSize: 14 }}>{r.headline}</b>
+                      <span className="small muted" style={{ marginLeft: 'auto' }}>
+                        {new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+                      </span>
                     </div>
 
                     <div className="small" style={{ lineHeight: 1.5 }}>{r.summary}</div>
