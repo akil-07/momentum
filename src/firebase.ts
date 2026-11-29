@@ -24,7 +24,7 @@ const FB_CFG_KEY = 'momentum.fb_web_cfg'
 export const DEFAULT_RTDB_URL = 'https://momentum-cf6fa-default-rtdb.asia-southeast1.firebasedatabase.app'
 
 const DEFAULT_FIREBASE_WEB_CFG: FirebaseWebConfig = {
-  apiKey: 'AIzaSyCMQUw_vvYNoT3Izxu5lbaTdl-NdOmDdh4',
+  apiKey: 'AIzaSyCMQUw_vvYNoT3Izxu5lbaTdl-NdOmDDh4',
   authDomain: 'momentum-cf6fa.firebaseapp.com',
   databaseURL: DEFAULT_RTDB_URL,
   projectId: 'momentum-cf6fa',
