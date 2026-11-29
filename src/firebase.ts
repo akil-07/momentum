@@ -23,6 +23,14 @@ export interface FirebaseWebConfig {
 const FB_CFG_KEY = 'momentum.fb_web_cfg'
 export const DEFAULT_RTDB_URL = 'https://momentum-cf6fa-default-rtdb.asia-southeast1.firebasedatabase.app'
 
+const DEFAULT_FIREBASE_WEB_CFG: FirebaseWebConfig = {
+  apiKey: 'AIzaSyCMQUw_vvYNoT3Izxu5lbaTdl-NdOmDdh4',
+  authDomain: 'momentum-cf6fa.firebaseapp.com',
+  databaseURL: DEFAULT_RTDB_URL,
+  projectId: 'momentum-cf6fa',
+  appId: '1:855023406274:web:7a8b2378ba9d4a77d27f5b',
+}
+
 function readEnvConfig(): FirebaseWebConfig | null {
   const apiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined
   const projectId = (import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined) || 'momentum-cf6fa'
@@ -142,14 +150,14 @@ function initFirebaseAuth(cfg: FirebaseWebConfig | null) {
   }
 }
 
-initFirebaseAuth(readEnvConfig() || readStoredConfig())
+initFirebaseAuth(readEnvConfig() || readStoredConfig() || DEFAULT_FIREBASE_WEB_CFG)
 
 export function configureFirebaseWeb(cfg: FirebaseWebConfig | null) {
   try {
     if (cfg) localStorage.setItem(FB_CFG_KEY, JSON.stringify(cfg))
     else localStorage.removeItem(FB_CFG_KEY)
   } catch { /* ignore */ }
-  initFirebaseAuth(cfg || readEnvConfig())
+  initFirebaseAuth(cfg || readEnvConfig() || DEFAULT_FIREBASE_WEB_CFG)
 }
 
 export function getAuthUser(): User | null {
