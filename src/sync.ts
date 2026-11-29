@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { getAuthIdToken } from './firebase'
-import { getState, mergeStates, onLocalChange, reconcileToday, replaceFromSync, toast, type State } from './store'
+import { clearLocalForAccountSwitch, getState, mergeStates, onLocalChange, reconcileToday, replaceFromSync, toast, type State } from './store'
 
 /* Offline-first sync. Every device keeps the full state locally and works with no network at all.
    Whenever the server is reachable: poll the revision (304 = unchanged) → merge (per-record, nothing is lost) → push only
@@ -75,6 +75,10 @@ export function syncForUser(uid: string | null, email?: string | null) {
   const isOwner = !!email && email.toLowerCase() === OWNER_EMAIL
   const targetToken = isOwner ? DEFAULT_FIREBASE_CFG.token : (uid || DEFAULT_FIREBASE_CFG.token)
   if (cfg?.url === url && cfg?.token === targetToken) return
+  if (cfg?.token && cfg.token !== targetToken) {
+    // Switching between different accounts on the same device: clear previous user's local data & API key
+    clearLocalForAccountSwitch()
+  }
   cfg = { url, token: targetToken }
   try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)) } catch { /* ignore */ }
   base = null; fails = 0; retryAt = 0

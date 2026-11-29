@@ -814,6 +814,10 @@ export function replaceFromSync(merged: State) {
   const after = levelInfo(state.xp)
   if (after.lvl > before) emit({ type: 'levelup', lvl: after.lvl, title: after.title })
 }
+/** reset in-memory + localStorage state to a clean slate when switching to a different Google account */
+export function clearLocalForAccountSwitch() {
+  commit(defaults(), false)
+}
 export const onAnyChange = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const onLocalChange = (f: () => void) => { changeSubs.add(f); return () => { changeSubs.delete(f) } }
 const subscribe = (cb: () => void) => { subs.add(cb); return () => { subs.delete(cb) } }

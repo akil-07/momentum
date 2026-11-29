@@ -7,6 +7,7 @@ export function AuthCard({ compact = false }: { compact?: boolean }) {
   const { user, loading, configured, error } = useAuth()
   const [snippet, setSnippet] = useState('')
   const [cfgErr, setCfgErr] = useState('')
+  const [showCfg, setShowCfg] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const handleGoogle = async () => {
@@ -57,15 +58,15 @@ export function AuthCard({ compact = false }: { compact?: boolean }) {
     )
   }
 
-  if (!configured) {
+  if (!configured || showCfg) {
     return (
       <div className="sync-box" style={{ padding: 14 }}>
         <div style={{ fontWeight: 700, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
           <Icon n="account_circle" /> Connect Firebase Google Sign-In
         </div>
         <p className="small muted" style={{ marginTop: 0, lineHeight: 1.5 }}>
-          Google Sign-In is enabled in your Firebase project. Paste your <b>Firebase Web App config</b> from{' '}
-          <b>Firebase Console → Project Settings → Your Apps (Web)</b> (or set <code>VITE_FIREBASE_API_KEY</code> on Vercel).
+          Paste your <b>Firebase Web App config</b> from{' '}
+          <b>Firebase Console → Project Settings → Your Apps (Web)</b>.
         </p>
         <Field label="Firebase Web Config JSON or JS snippet">
           <textarea
@@ -77,10 +78,13 @@ export function AuthCard({ compact = false }: { compact?: boolean }) {
           />
         </Field>
         {cfgErr && <div className="small" style={{ color: 'var(--error)', marginTop: 6 }}>{cfgErr}</div>}
-        <div className="row" style={{ marginTop: 8 }}>
-          <Btn size="sm" icon="check" disabled={!snippet.trim()} onClick={handleSaveConfig}>
+        <div className="row" style={{ marginTop: 8, gap: 8 }}>
+          <Btn size="sm" icon="check" disabled={!snippet.trim()} onClick={() => { handleSaveConfig(); setShowCfg(false) }}>
             Save Firebase Config
           </Btn>
+          {configured && (
+            <Btn size="sm" kind="outlined" onClick={() => setShowCfg(false)}>Cancel</Btn>
+          )}
         </div>
       </div>
     )
@@ -94,7 +98,18 @@ export function AuthCard({ compact = false }: { compact?: boolean }) {
       <p className="small muted" style={{ marginTop: 0 }}>
         Keep your own private fitness &amp; nutrition logs, sync across devices, and see what your friends are doing today.
       </p>
-      {error && <div className="small" style={{ color: 'var(--error)', marginBottom: 8 }}>{error}</div>}
+      {error && (
+        <div className="small" style={{ color: 'var(--error)', marginBottom: 8 }}>
+          {error}{' '}
+          <button
+            type="button"
+            onClick={() => setShowCfg(true)}
+            style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
+          >
+            Update Firebase config
+          </button>
+        </div>
+      )}
       <Btn size="sm" icon="login" disabled={loading || busy} onClick={() => void handleGoogle()}>
         {busy ? 'Signing in...' : 'Continue with Google'}
       </Btn>

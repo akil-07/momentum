@@ -202,7 +202,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
         <Field label="Your name"><input value={st.name} onChange={e => setSettings({ name: e.target.value })} placeholder="What should I call you?" /></Field>
         <div className="field-label">Calorie Scanner &amp; Diet Trainer AI</div>
         <div className="sync-box">
-          <p className="small muted" style={{ marginTop: 0 }}>Used by Scan Food and the Craving &amp; Diet Trainer. Get a free Gemini key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>aistudio.google.com/apikey</a>.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>Private to your own account — each user enters their own free Gemini key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>aistudio.google.com/apikey</a>.</p>
           <Chips value={st.visionProvider || 'gemini'} onChange={v => setSettings({ visionProvider: v })} options={[{ v: 'gemini' as const, label: 'Gemini (Free)' }, { v: 'openai' as const, label: 'OpenAI' }]} />
           <Field label={(st.visionProvider || 'gemini') === 'gemini' ? 'Gemini API key' : 'OpenAI API key'}>
             <input type="password" value={st.visionKey || ''} onChange={e => setSettings({ visionKey: e.target.value })} placeholder={(st.visionProvider || 'gemini') === 'gemini' ? 'AIzaSy...' : 'sk-...'} />
