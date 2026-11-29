@@ -82,6 +82,7 @@ export interface Settings {
   sound: boolean; haptics: boolean; threshold: number; workTarget: number; calorieTarget?: number; stepsTarget?: number
   heightCm?: number; age?: number; sex?: 'male' | 'female'; activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active'; goalWeightKg?: number; weeklyLossKg?: number
   visionProvider?: 'gemini' | 'openai'; visionKey?: string
+  friends?: string[]; shareWithFriends?: boolean; friendCode?: string
   coachAutoAdd?: boolean; pomoWork?: number; pomoBreak?: number; pomoLong?: number; disciplineBar?: number
   /** 0 standard · 0.5 medium · 1 high */
   contrast?: 0 | 0.5 | 1; amoled?: boolean; preset?: string; tierTheme?: boolean

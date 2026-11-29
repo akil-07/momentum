@@ -11,6 +11,7 @@ import { motion } from 'motion/react'
 import { Btn, Chips, Field, Sheet, Switch, spring } from './common'
 import { sfx } from '../sound'
 import { confirmAsk } from '../ui'
+import { AuthCard } from './AuthGate'
 import { Icon } from './fx'
 
 function SyncSection() {
@@ -192,6 +193,8 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   return (
     <Sheet open={open} onClose={onClose} title="Settings">
       <div className="form">
+        <div className="field-label">Google Account</div>
+        <AuthCard compact />
         <div className="field-label">Cloud Sync</div>
         <SyncSection />
         <div className="field-label">App</div>

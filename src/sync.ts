@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { getAuthIdToken } from './firebase'
 import { getState, mergeStates, onLocalChange, reconcileToday, replaceFromSync, toast, type State } from './store'
 
 /* Offline-first sync. Every device keeps the full state locally and works with no network at all.
@@ -70,18 +71,36 @@ export function configureSync(c: SyncCfg | null) {
   if (cfg) void syncNow(true)
 }
 
+export function syncForUser(uid: string | null) {
+  const url = cfg?.url && isFirebaseUrl(cfg.url) ? cfg.url : DEFAULT_FIREBASE_CFG.url
+  const targetToken = uid ? uid : DEFAULT_FIREBASE_CFG.token
+  if (cfg?.url === url && cfg?.token === targetToken) return
+  cfg = { url, token: targetToken }
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)) } catch { /* ignore */ }
+  base = null; fails = 0; retryAt = 0
+  setStatus({ state: 'idle' })
+  void syncNow(false)
+}
+
+let afterSyncHook: (() => void) | null = null
+export function onAfterSync(fn: () => void) {
+  afterSyncHook = fn
+}
+
 async function api(method: 'GET' | 'PUT', body?: string, since?: number) {
   if (isFirebaseUrl(cfg!.url)) {
     const fbBase = `${cfg!.url.replace(/\/+$/, '')}/momentum/${encodeURIComponent(cfg!.token)}`
+    const idToken = await getAuthIdToken()
+    const authQ = idToken ? `?auth=${encodeURIComponent(idToken)}` : ''
     if (method === 'GET') {
       if (since != null) {
-        const rr = await fetch(`${fbBase}/rev.json`, { cache: 'no-store' })
+        const rr = await fetch(`${fbBase}/rev.json${authQ}`, { cache: 'no-store' })
         if (rr.ok) {
           const curRev = Number(await rr.json()) || 0
           if (curRev === since) return new Response(null, { status: 304 })
         }
       }
-      const r = await fetch(`${fbBase}.json`, { cache: 'no-store' })
+      const r = await fetch(`${fbBase}.json${authQ}`, { cache: 'no-store' })
       if (!r.ok) return r
       const data = await r.json() as { rev?: number; doc?: State | string | null } | null
       return new Response(JSON.stringify({ rev: data?.rev || 0, doc: data?.doc || null }), {
@@ -92,7 +111,7 @@ async function api(method: 'GET' | 'PUT', body?: string, since?: number) {
     const parsed = JSON.parse(body!) as { rev: number; doc: State }
     const nextRev = (Number(parsed.rev) || 0) + 1
     // Store doc as JSON string so Firebase RTDB never strips empty arrays [] or objects {}
-    const r = await fetch(`${fbBase}.json`, {
+    const r = await fetch(`${fbBase}.json${authQ}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rev: nextRev, doc: JSON.stringify(parsed.doc) }),
@@ -189,6 +208,7 @@ export function syncNow(loud = false): Promise<void> {
       if (localHash() !== base!.hash) again = true
       fails = 0; retryAt = 0
       setStatus({ state: 'ok', at: Date.now() })
+      afterSyncHook?.()
       if (loud) toast('Synced', 'cloud_done')
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
