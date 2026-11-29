@@ -51,7 +51,7 @@ export default function App() {
   useEffect(() => {
     if (auth.loading) return
     if (auth.user) {
-      syncForUser(auth.user.uid)
+      syncForUser(auth.user.uid, auth.user.email)
       const curName = getState().settings.name
       if ((!curName || curName === 'You') && auth.user.displayName) {
         setSettings({ name: auth.user.displayName })

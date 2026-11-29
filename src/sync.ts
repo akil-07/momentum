@@ -43,11 +43,8 @@ function initCfg(): SyncCfg | null {
         localStorage.setItem(CFG_KEY, JSON.stringify(injected))
         return injected
       }
-      // On Vercel or hosted HTTPS, automatically connect to Firebase Cloud Sync
-      if (window.location.protocol === 'https:' || window.location.hostname.includes('vercel.app')) {
-        localStorage.setItem(CFG_KEY, JSON.stringify(DEFAULT_FIREBASE_CFG))
-        return DEFAULT_FIREBASE_CFG
-      }
+      // On Vercel or hosted HTTPS, wait for Google Sign-In unless user already configured sync
+      // (akilsudhagar7@gmail.com automatically maps to DEFAULT_FIREBASE_CFG.token on sign-in)
     }
     return null
   } catch {
@@ -71,9 +68,12 @@ export function configureSync(c: SyncCfg | null) {
   if (cfg) void syncNow(true)
 }
 
-export function syncForUser(uid: string | null) {
+const OWNER_EMAIL = 'akilsudhagar7@gmail.com'
+
+export function syncForUser(uid: string | null, email?: string | null) {
   const url = cfg?.url && isFirebaseUrl(cfg.url) ? cfg.url : DEFAULT_FIREBASE_CFG.url
-  const targetToken = uid ? uid : DEFAULT_FIREBASE_CFG.token
+  const isOwner = !!email && email.toLowerCase() === OWNER_EMAIL
+  const targetToken = isOwner ? DEFAULT_FIREBASE_CFG.token : (uid || DEFAULT_FIREBASE_CFG.token)
   if (cfg?.url === url && cfg?.token === targetToken) return
   cfg = { url, token: targetToken }
   try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)) } catch { /* ignore */ }
