@@ -100,14 +100,23 @@ export function AuthCard({ compact = false }: { compact?: boolean }) {
       </p>
       {error && (
         <div className="small" style={{ color: 'var(--error)', marginBottom: 8 }}>
-          {error}{' '}
-          <button
-            type="button"
-            onClick={() => setShowCfg(true)}
-            style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
-          >
-            Update Firebase config
-          </button>
+          {error.includes('unauthorized-domain') ? (
+            <>
+              Add <code>{typeof window !== 'undefined' ? window.location.hostname : 'this domain'}</code> in{' '}
+              <b>Firebase Console → Authentication → Settings → Authorized domains</b>.
+            </>
+          ) : (
+            <>
+              {error}{' '}
+              <button
+                type="button"
+                onClick={() => setShowCfg(true)}
+                style={{ background: 'none', border: 'none', color: 'var(--primary)', textDecoration: 'underline', cursor: 'pointer', padding: 0, font: 'inherit' }}
+              >
+                Update Firebase config
+              </button>
+            </>
+          )}
         </div>
       )}
       <Btn size="sm" icon="login" disabled={loading || busy} onClick={() => void handleGoogle()}>
