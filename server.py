@@ -380,7 +380,8 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception as e:
                     return self.json(500, {'error': str(e)})
             contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content') or '')}]} for m in msgs]
-            for model in ('gemini-2.5-flash', 'gemini-2.0-flash'):
+            last_code, last_err = 500, 'Gemini request failed'
+            for model in ('gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
                 req = urllib.request.Request(
                     url,
@@ -397,12 +398,13 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.json(200, {'text': data['candidates'][0]['content']['parts'][0]['text']})
                 except urllib.error.HTTPError as e:
                     err_body = e.read().decode('utf-8', 'ignore')
-                    if e.code == 404 and model == 'gemini-2.5-flash':
+                    last_code, last_err = e.code, err_body[:200] or f'Gemini error {e.code}'
+                    if e.code in (404, 429, 500, 502, 503, 504):
                         continue
-                    return self.json(e.code, {'error': err_body[:200] or f'Gemini error {e.code}'})
+                    return self.json(e.code, {'error': last_err})
                 except Exception as e:
                     return self.json(500, {'error': str(e)})
-            return self.json(500, {'error': 'Gemini request failed'})
+            return self.json(last_code, {'error': last_err})
         if path == '/api/vision':
             b = self.body(4 * 1024 * 1024)
             if b is None:
@@ -434,7 +436,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json(e.code, {'error': err_body[:200] or f'OpenAI error {e.code}'})
                 except Exception as e:
                     return self.json(500, {'error': str(e)})
-            for model in ('gemini-2.5-flash', 'gemini-2.0-flash'):
+            last_code, last_err = 500, 'Gemini request failed'
+            for model in ('gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
                 req = urllib.request.Request(
                     url,
@@ -450,16 +453,17 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.json(200, {'text': data['candidates'][0]['content']['parts'][0]['text']})
                 except urllib.error.HTTPError as e:
                     err_body = e.read().decode('utf-8', 'ignore')
-                    if e.code == 404 and model == 'gemini-2.5-flash':
-                        continue
                     try:
                         msg = json.loads(err_body).get('error', {}).get('message') or err_body[:200]
                     except Exception:
                         msg = err_body[:200]
-                    return self.json(e.code, {'error': msg or f'Gemini error {e.code}'})
+                    last_code, last_err = e.code, msg or f'Gemini error {e.code}'
+                    if e.code in (404, 429, 500, 502, 503, 504):
+                        continue
+                    return self.json(e.code, {'error': last_err})
                 except Exception as e:
                     return self.json(500, {'error': str(e)})
-            return self.json(500, {'error': 'Gemini request failed'})
+            return self.json(last_code, {'error': last_err})
         if not self.authed():
             return
         S = self.server.sessions

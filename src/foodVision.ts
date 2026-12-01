@@ -167,8 +167,10 @@ export async function analyzeFoodPhoto(
     return parseResult(text)
   }
 
-  // Default: Google Gemini (try 2.5-flash, fallback to 2.0-flash)
-  for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+  // Default: Google Gemini (cascade across models on 503/429 high demand or 404)
+  const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
+  let lastError = 'Gemini API request failed'
+  for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite']) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -193,9 +195,10 @@ export async function analyzeFoodPhoto(
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
       return parseResult(text)
     }
-    if (res.status === 404 && model === 'gemini-2.5-flash') continue
     const err = await res.json().catch(() => ({})) as { error?: { message?: string } }
-    throw new Error(err?.error?.message || `Gemini API error (${res.status})`)
+    lastError = err?.error?.message || `Gemini API error (${res.status})`
+    if (retryStatuses.has(res.status)) continue
+    throw new Error(lastError)
   }
-  throw new Error('Gemini API request failed')
+  throw new Error(lastError)
 }

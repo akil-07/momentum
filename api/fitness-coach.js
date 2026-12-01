@@ -31,7 +31,10 @@ export default async function handler(req, res) {
       parts: [{ text: String(m.content || '') }],
     }))
 
-    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+    const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
+    let lastStatus = 500
+    let lastError = 'Gemini request failed'
+    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite']) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
       const r = await fetch(endpoint, {
         method: 'POST',
@@ -46,11 +49,13 @@ export default async function handler(req, res) {
       if (r.ok) {
         return res.status(200).json({ text: data.candidates?.[0]?.content?.parts?.[0]?.text || '' })
       }
-      if (r.status !== 404 && model === 'gemini-2.5-flash') {
-        return res.status(r.status).json({ error: data?.error?.message || `Gemini error (${r.status})` })
+      lastStatus = r.status
+      lastError = data?.error?.message || `Gemini error (${r.status})`
+      if (!retryStatuses.has(r.status)) {
+        return res.status(r.status).json({ error: lastError })
       }
     }
-    return res.status(500).json({ error: 'Gemini request failed' })
+    return res.status(lastStatus).json({ error: lastError })
   } catch (err) {
     return res.status(500).json({ error: err?.message || 'Fitness coach error' })
   }
