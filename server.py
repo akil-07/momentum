@@ -381,19 +381,22 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json(500, {'error': str(e)})
             contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content') or '')}]} for m in msgs]
             last_code, last_err = 500, 'Gemini request failed'
-            for model in ('gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite'):
+            for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
+                gen_cfg = {'temperature': 0.4, 'responseMimeType': 'application/json'}
+                if model.startswith('gemini-2.5-'):
+                    gen_cfg['thinkingConfig'] = {'thinkingBudget': 0}
                 req = urllib.request.Request(
                     url,
                     data=json.dumps({
                         'system_instruction': {'parts': [{'text': sys_p}]},
                         'contents': contents,
-                        'generationConfig': {'temperature': 0.4, 'responseMimeType': 'application/json'},
+                        'generationConfig': gen_cfg,
                     }).encode('utf-8'),
                     headers={'Content-Type': 'application/json'},
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=30) as r:
+                    with urllib.request.urlopen(req, timeout=8) as r:
                         data = json.loads(r.read().decode('utf-8'))
                         return self.json(200, {'text': data['candidates'][0]['content']['parts'][0]['text']})
                 except urllib.error.HTTPError as e:
@@ -437,18 +440,21 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception as e:
                     return self.json(500, {'error': str(e)})
             last_code, last_err = 500, 'Gemini request failed'
-            for model in ('gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite'):
+            for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
+                gen_cfg = {'temperature': 0.2, 'responseMimeType': 'application/json'}
+                if model.startswith('gemini-2.5-'):
+                    gen_cfg['thinkingConfig'] = {'thinkingBudget': 0}
                 req = urllib.request.Request(
                     url,
                     data=json.dumps({
                         'contents': [{'parts': [{'text': prompt}, {'inline_data': {'mime_type': mime, 'data': base64_data}}]}],
-                        'generationConfig': {'temperature': 0.2, 'responseMimeType': 'application/json'},
+                        'generationConfig': gen_cfg,
                     }).encode('utf-8'),
                     headers={'Content-Type': 'application/json'},
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=30) as r:
+                    with urllib.request.urlopen(req, timeout=8) as r:
                         data = json.loads(r.read().decode('utf-8'))
                         return self.json(200, {'text': data['candidates'][0]['content']['parts'][0]['text']})
                 except urllib.error.HTTPError as e:

@@ -30,28 +30,39 @@ export default async function handler(req, res) {
       return res.status(200).json({ text: data.choices?.[0]?.message?.content || '' })
     }
 
-    // Gemini: cascade across models if one is overloaded (503/429) or unavailable (404)
+    // Gemini: disable thinkingBudget on 2.5 models for ~1-2s responses, and fail fast on stalls
     const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
     let lastStatus = 500
     let lastError = 'Gemini request failed'
-    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite']) {
+    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
-      const r = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
-          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-        }),
-      })
-      const data = await r.json().catch(() => ({}))
-      if (r.ok) {
-        return res.status(200).json({ text: data.candidates?.[0]?.content?.parts?.[0]?.text || '' })
+      const genCfg = {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+        ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       }
-      lastStatus = r.status
-      lastError = data?.error?.message || `Gemini error (${r.status})`
-      if (!retryStatuses.has(r.status)) {
-        return res.status(r.status).json({ error: lastError })
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
+            generationConfig: genCfg,
+          }),
+        })
+        const data = await r.json().catch(() => ({}))
+        if (r.ok) {
+          return res.status(200).json({ text: data.candidates?.[0]?.content?.parts?.[0]?.text || '' })
+        }
+        lastStatus = r.status
+        lastError = data?.error?.message || `Gemini error (${r.status})`
+        if (!retryStatuses.has(r.status)) {
+          return res.status(r.status).json({ error: lastError })
+        }
+      } catch (e) {
+        lastStatus = 504
+        lastError = e?.message || 'Gemini request timed out'
       }
     }
     return res.status(lastStatus).json({ error: lastError })
