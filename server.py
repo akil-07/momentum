@@ -442,7 +442,7 @@ class Handler(SimpleHTTPRequestHandler):
             last_code, last_err = 500, 'Gemini request failed'
             for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
-                gen_cfg = {'temperature': 0.2, 'responseMimeType': 'application/json'}
+                gen_cfg = {'temperature': 0, 'responseMimeType': 'application/json'}
                 if model.startswith('gemini-2.5-'):
                     gen_cfg['thinkingConfig'] = {'thinkingBudget': 0}
                 req = urllib.request.Request(

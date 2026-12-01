@@ -37,7 +37,7 @@ export default async function handler(req, res) {
     for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
       const genCfg = {
-        temperature: 0.2,
+        temperature: 0,
         responseMimeType: 'application/json',
         ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       }

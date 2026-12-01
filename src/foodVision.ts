@@ -61,9 +61,10 @@ Follow these exact rules:
 - **IF A PACKAGED PRODUCT FRONT IS VISIBLE (no label):**
   - Identify the exact brand/product and pack size if readable, and provide its standard official nutrition values.
 - **IF A PLATED / COOKED MEAL:**
-  - Identify every distinct food item, side dish, gravy, or beverage visible.
-  - Estimate realistic portion sizes (e.g., "2 medium chapatis", "1 katori dal (150g)", "1 cup rice (180g)").
-  - Account accurately for Indian (South & North Indian) and global cuisines including cooking oil/ghee/butter.
+  - Always estimate the **TOTAL food visible in the entire photo** (do not randomly guess 1 serving vs whole platter). If it looks like a sharing platter (e.g., 2 full chicken leg quarters + large mound of rice), note in \`summary\` that it's the total for the full platter shown so the user can adjust \`qty\` (e.g. 0.5).
+  - Break down every distinct component into separate \`items\` with realistic weights/counts (e.g., protein/meat pieces counted explicitly, rice in cups/grams, visible nuts/toppings, and cooking oil/ghee/butter).
+  - Keep macro math consistent: \`kcal ≈ protein*4 + carbs*4 + fat*9\`.
+  - Account accurately for Indian (South & North Indian), Middle Eastern (Mandi/Kabsa/Biryani), and global cuisines.
 
 Return ONLY valid JSON matching this exact structure (no markdown, no extra text):
 {
@@ -173,7 +174,7 @@ export async function analyzeFoodPhoto(
   for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
     const genCfg = {
-      temperature: 0.2,
+      temperature: 0,
       responseMimeType: 'application/json',
       ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     }
