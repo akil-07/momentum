@@ -118,9 +118,12 @@ function buildNutritionPrompt(savedFoods?: SavedFood[]): string {
   return `${NUTRITION_PROMPT}
 
 **USER'S SAVED MEALS & CAPTURED NUTRITION LABELS (HIGHEST PRIORITY):**
-If the photo matches ANY saved item below (by packaging, brand, product name, dish appearance, or cues), you MUST derive the calories and macros DIRECTLY from that saved nutrition label (scale cleanly if multiple packs/portions are visible, e.g. 2 packs = 2x), rather than guessing:
-${lines}
-When matched, mention "Derived from saved nutrition label: <name>" in "summary".`
+If the photo matches ANY saved item below (by packaging, brand, product name, dish appearance, or cues), do NOT guess calories from scratch — derive them **directly by scaling that saved nutrition label to the portion actually visible in the photo**:
+1. Estimate the visible quantity/weight/volume in the photo (e.g., ~50g on a plate vs a "Per 100g" label = 0.5×, ~1.5 scoops vs a "1 scoop (30g)" label = 1.5×, half a pack = 0.5×, 2 packs = 2×).
+2. Multiply the saved item's \`kcal\`, \`protein\`, \`carbs\`, and \`fat\` by that exact portion ratio (round to whole numbers).
+3. Write the estimated portion and ratio clearly in \`portion\` (e.g., \`"~50g estimated (0.5× of Per 100g)"\`) and mention \`"Derived from saved nutrition label: <name>"\` in \`summary\`.
+Saved library:
+${lines}`
 }
 
 export async function analyzeFoodPhoto(
