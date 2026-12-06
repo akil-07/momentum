@@ -1,3 +1,5 @@
+import type { SavedFood } from './store'
+
 export interface DetectedFood {
   id: string
   name: string
@@ -107,21 +109,37 @@ function parseResult(rawText: string): FoodAnalysis {
   }
 }
 
+function buildNutritionPrompt(savedFoods?: SavedFood[]): string {
+  const list = (savedFoods || []).filter(f => !f.del)
+  if (!list.length) return NUTRITION_PROMPT
+  const lines = list.map(f =>
+    `- "${f.name}" (${f.portion}): ${f.kcal} kcal, Protein ${f.protein}g, Carbs ${f.carbs}g, Fat ${f.fat}g${f.keywords ? ` [cues: ${f.keywords}]` : ''}`
+  ).join('\n')
+  return `${NUTRITION_PROMPT}
+
+**USER'S SAVED MEALS & CAPTURED NUTRITION LABELS (HIGHEST PRIORITY):**
+If the photo matches ANY saved item below (by packaging, brand, product name, dish appearance, or cues), you MUST derive the calories and macros DIRECTLY from that saved nutrition label (scale cleanly if multiple packs/portions are visible, e.g. 2 packs = 2x), rather than guessing:
+${lines}
+When matched, mention "Derived from saved nutrition label: <name>" in "summary".`
+}
+
 export async function analyzeFoodPhoto(
   base64: string,
   mime: string,
   provider: 'gemini' | 'openai',
-  apiKey: string
+  apiKey: string,
+  savedFoods?: SavedFood[]
 ): Promise<FoodAnalysis> {
   const key = apiKey.replace(/\s+/g, '')
   if (!key) throw new Error('Please add your free Gemini API key first')
+  const prompt = buildNutritionPrompt(savedFoods)
 
   // 1. Try same-origin /api/vision proxy first (avoids iOS Safari CORS / "Load failed" issues on Vercel & local server)
   try {
     const proxyRes = await fetch('/api/vision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ base64, mime, provider, apiKey: key, prompt: NUTRITION_PROMPT }),
+      body: JSON.stringify({ base64, mime, provider, apiKey: key, prompt }),
     })
     const ct = proxyRes.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
@@ -152,7 +170,7 @@ export async function analyzeFoodPhoto(
           {
             role: 'user',
             content: [
-              { type: 'text', text: NUTRITION_PROMPT },
+              { type: 'text', text: prompt },
               { type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } },
             ],
           },
@@ -185,7 +203,7 @@ export async function analyzeFoodPhoto(
         contents: [
           {
             parts: [
-              { text: NUTRITION_PROMPT },
+              { text: prompt },
               { inline_data: { mime_type: mime, data: base64 } },
             ],
           },

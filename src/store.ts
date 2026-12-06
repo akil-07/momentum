@@ -232,9 +232,23 @@ export const emptyCp = (): CpState => ({
 /** the treat jar: a start mark (when the jar began counting) or a treat you redeemed. The jar counts from the newest treat
  *  (else the oldest start); xp0 is your total XP at that moment, so the jar's XP is what you earned since. Never edited. */
 export interface Treat { id: string; kind: 'start' | 'treat'; at: number; xp0: number; what: string; u: number }
+export interface SavedFood {
+  id: string
+  name: string
+  portion: string
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  keywords?: string
+  at: number
+  u: number
+  del?: boolean
+}
 export interface State {
   cp: CpState
   /** treat jar marks, by id (grow-only; merged as a union) */ treats?: Record<string, Treat>
+  /** saved meals & captured nutrition labels, keyed by id (merged by u) */ savedFoods?: Record<string, SavedFood>
   agenda: PlannedTask[]
   planner: { proposals: Record<string, Proposal>; notes: { text: string; at: number } }
   /** exam weeks / holidays: what a day's training target is (season.ts targetFor); merged per id by u, deletes are a del flag */
@@ -656,6 +670,7 @@ export function mergeStates(a: State, b: State): State {
     frozen: union(a.frozen, b.frozen), earnedFreezes: union(a.earnedFreezes, b.earnedFreezes), achievements: union(a.achievements, b.achievements),
     settings: newerSettings.settings, settingsU: newerSettings.settingsU,
     agenda: lww(a.agenda || [], b.agenda || [], del), seasons: mergeSeasons(a.seasons, b.seasons), treats: { ...(a.treats || {}), ...(b.treats || {}) },
+    savedFoods: (() => { const o = { ...(a.savedFoods || {}) }; for (const [k, v] of Object.entries(b.savedFoods || {})) o[k] = !o[k] ? v : later2(o[k], v, o[k].u, v.u); return o })(),
     planner: {
       proposals: (() => { const o = { ...(a.planner?.proposals || {}) }; for (const [k, v] of Object.entries(b.planner?.proposals || {})) o[k] = !o[k] ? v : later2(o[k], v, o[k].u, v.u); return o })(),
       notes: (b.planner?.notes?.at || 0) > (a.planner?.notes?.at || 0) ? b.planner.notes : (a.planner?.notes || { text: '', at: 0 }),
@@ -1378,4 +1393,41 @@ export function latestWeight(s: State = state): { kg: number; date: string } | n
     if (w && w > 0) return { kg: w, date: k }
   }
   return null
+}
+
+/* ───────────────────────── saved foods / captured labels ───────────────────────── */
+export const liveSavedFoods = (s: State = state) =>
+  Object.values(s.savedFoods || {}).filter(f => !f.del).sort((a, b) => b.at - a.at)
+
+export function saveFoodLabel(food: {
+  id?: string; name: string; portion: string; kcal: number
+  protein?: number; carbs?: number; fat?: number; keywords?: string
+}) {
+  const now = Date.now()
+  const existing = food.id ? state.savedFoods?.[food.id] : undefined
+  const id = existing?.id || food.id || ('sf-' + uid())
+  const entry: SavedFood = {
+    id,
+    name: food.name.trim() || 'Saved Meal',
+    portion: food.portion.trim() || '1 serving',
+    kcal: Math.max(0, Math.round(food.kcal)),
+    protein: Math.max(0, Math.round(food.protein || 0)),
+    carbs: Math.max(0, Math.round(food.carbs || 0)),
+    fat: Math.max(0, Math.round(food.fat || 0)),
+    ...(food.keywords?.trim() ? { keywords: food.keywords.trim() } : {}),
+    at: existing?.at || now,
+    u: now,
+  }
+  set(s => ({ ...s, savedFoods: { ...(s.savedFoods || {}), [id]: entry } }))
+  emit({ type: 'toast', text: `Saved "${entry.name}" (${entry.kcal} kcal)`, icon: 'bookmark_added' })
+  return entry
+}
+
+export function removeSavedFood(id: string) {
+  const now = Date.now()
+  set(s => {
+    const cur = s.savedFoods?.[id]
+    if (!cur) return s
+    return { ...s, savedFoods: { ...s.savedFoods, [id]: { ...cur, del: true, u: now } } }
+  })
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { addMeal, dateKey, dayCalories, liveMeals, removeMeal, setSettings, setSteps, toast, useStore } from '../store'
+import { addMeal, dateKey, dayCalories, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
 import { getSyncCfg, isFirebaseUrl } from '../sync'
 import { analyzeFoodPhoto, compressFoodImage, type DetectedFood } from '../foodVision'
 import { Btn, Chips, Field, IconBtn, Sheet, spring } from './common'
@@ -16,6 +16,8 @@ export function CalorieTracker() {
   const stepsTarget = useStore(s => s.settings.stepsTarget || 10000)
   const visionProvider = useStore(s => s.settings.visionProvider || 'gemini')
   const visionKey = useStore(s => s.settings.visionKey || '')
+  const savedFoodsMap = useStore(s => s.savedFoods)
+  const savedFoods = liveSavedFoods({ savedFoods: savedFoodsMap } as Parameters<typeof liveSavedFoods>[0])
 
   const steps = d?.steps || 0
   const activeKcal = d?.activeKcal || 0
@@ -46,6 +48,20 @@ export function CalorieTracker() {
   const [items, setItems] = useState<DetectedFood[]>([])
   const [keyInput, setKeyInput] = useState(visionKey)
   const [provInput, setProvInput] = useState<'gemini' | 'openai'>(visionProvider)
+
+  // Save Meal & Capture Nutrition Label state
+  const labelCameraRef = useRef<HTMLInputElement>(null)
+  const labelFileRef = useRef<HTMLInputElement>(null)
+  const [savedOpen, setSavedOpen] = useState(false)
+  const [sfName, setSfName] = useState('')
+  const [sfPortion, setSfPortion] = useState('1 serving')
+  const [sfKcal, setSfKcal] = useState('')
+  const [sfProtein, setSfProtein] = useState('')
+  const [sfCarbs, setSfCarbs] = useState('')
+  const [sfFat, setSfFat] = useState('')
+  const [sfKeywords, setSfKeywords] = useState('')
+  const [sfCapturing, setSfCapturing] = useState(false)
+  const [sfErr, setSfErr] = useState('')
 
   const meals = liveMeals(d)
   const total = dayCalories(d)
@@ -83,7 +99,7 @@ export function CalorieTracker() {
     setItems([])
     setSummary('')
     try {
-      const res = await analyzeFoodPhoto(img.base64, img.mime, prov, key)
+      const res = await analyzeFoodPhoto(img.base64, img.mime, prov, key, savedFoods)
       setSummary(res.summary)
       setItems(res.items)
     } catch (err) {
@@ -119,6 +135,59 @@ export function CalorieTracker() {
     if (!kTrim) return
     setSettings({ visionProvider: provInput, visionKey: kTrim })
     if (snapImg) void runAnalysis(snapImg, provInput, kTrim)
+  }
+
+  const onLabelPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!visionKey.trim()) {
+      setSfErr('Add your free Gemini API key in Settings or Scan Food first to auto-read labels.')
+      return
+    }
+    setSfCapturing(true)
+    setSfErr('')
+    try {
+      const img = await compressFoodImage(file)
+      const res = await analyzeFoodPhoto(img.base64, img.mime, visionProvider, visionKey)
+      const totalKcal = res.items.reduce((s, x) => s + x.kcal, 0)
+      const totalP = res.items.reduce((s, x) => s + x.protein, 0)
+      const totalC = res.items.reduce((s, x) => s + x.carbs, 0)
+      const totalF = res.items.reduce((s, x) => s + x.fat, 0)
+      const first = res.items[0]
+      if (!sfName.trim() && first?.name) setSfName(res.items.length > 1 ? res.items.map(x => x.name).join(' + ') : first.name)
+      if (first?.portion) setSfPortion(first.portion)
+      setSfKcal(String(totalKcal))
+      setSfProtein(String(totalP))
+      setSfCarbs(String(totalC))
+      setSfFat(String(totalF))
+      toast('Nutrition label captured! Review and tap Save.', 'document_scanner')
+    } catch (err) {
+      setSfErr(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSfCapturing(false)
+    }
+  }
+
+  const handleSaveFood = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!sfName.trim() || !sfKcal || Number(sfKcal) <= 0) return
+    saveFoodLabel({
+      name: sfName,
+      portion: sfPortion || '1 serving',
+      kcal: Number(sfKcal),
+      protein: Number(sfProtein || 0),
+      carbs: Number(sfCarbs || 0),
+      fat: Number(sfFat || 0),
+      keywords: sfKeywords,
+    })
+    setSfName('')
+    setSfPortion('1 serving')
+    setSfKcal('')
+    setSfProtein('')
+    setSfCarbs('')
+    setSfFat('')
+    setSfKeywords('')
   }
 
   const toggleKeep = (id: string) => setItems(xs => xs.map(x => x.id === id ? { ...x, keep: !x.keep } : x))
@@ -186,6 +255,8 @@ export function CalorieTracker() {
       {/* Hidden inputs for Camera & Gallery */}
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onFilePicked} />
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFilePicked} />
+      <input ref={labelCameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onLabelPicked} />
+      <input ref={labelFileRef} type="file" accept="image/*" hidden onChange={onLabelPicked} />
 
       <div className="row wrap" style={{ gap: 6, marginTop: 10, marginBottom: 12 }}>
         <Btn
@@ -202,6 +273,14 @@ export function CalorieTracker() {
           title="Upload food photo from gallery"
           onClick={() => fileRef.current?.click()}
         />
+        <Btn
+          size="sm"
+          kind="tonal"
+          icon="bookmark_add"
+          onClick={() => setSavedOpen(true)}
+        >
+          Save meal{savedFoods.length > 0 ? ` (${savedFoods.length})` : ''}
+        </Btn>
         <Btn
           size="sm"
           kind={adding ? 'filled' : 'tonal'}
@@ -226,6 +305,23 @@ export function CalorieTracker() {
           </Btn>
         )}
       </div>
+
+      {savedFoods.length > 0 && (
+        <div className="row wrap" style={{ gap: 6, marginBottom: 10 }}>
+          <span className="small muted" style={{ fontSize: 11, fontWeight: 700 }}>SAVED:</span>
+          {savedFoods.slice(0, 6).map(sf => (
+            <button
+              key={sf.id}
+              type="button"
+              className="chip mini"
+              title={`${sf.name} (${sf.portion}) · P:${sf.protein}g C:${sf.carbs}g F:${sf.fat}g`}
+              onClick={() => addMeal(`${sf.name} (${sf.portion})`, sf.kcal, { protein: sf.protein, carbs: sf.carbs, fat: sf.fat })}
+            >
+              + {sf.name} · {sf.kcal}
+            </button>
+          ))}
+        </div>
+      )}
 
       <WavyBar
         value={Math.min(1, pct)}
@@ -566,6 +662,19 @@ export function CalorieTracker() {
                           P:{Math.round(it.protein * it.qty)} C:{Math.round(it.carbs * it.qty)} F:{Math.round(it.fat * it.qty)}
                         </div>
                       </div>
+                      <IconBtn
+                        icon="bookmark_add"
+                        kind="standard"
+                        title="Save this food & nutrition to My Saved Meals"
+                        onClick={() => saveFoodLabel({
+                          name: it.name,
+                          portion: it.portion,
+                          kcal: Math.round(it.kcal * it.qty),
+                          protein: Math.round(it.protein * it.qty),
+                          carbs: Math.round(it.carbs * it.qty),
+                          fat: Math.round(it.fat * it.qty),
+                        })}
+                      />
                     </div>
 
                     {it.keep && (
@@ -587,6 +696,114 @@ export function CalorieTracker() {
                 ))}
               </div>
             </>
+          )}
+        </div>
+      </Sheet>
+
+      {/* Saved Meals & Captured Nutrition Labels Sheet */}
+      <Sheet open={savedOpen} onClose={() => setSavedOpen(false)} title="Save Meal & Nutrition Labels">
+        <div className="form" style={{ gap: 12 }}>
+          <p className="small muted" style={{ margin: 0, lineHeight: 1.5 }}>
+            Capture a product&apos;s <b>nutrition label</b> or enter a meal once. Whenever you snap a photo of it later, Momentum derives the exact calories &amp; macros directly from your saved label.
+          </p>
+
+          <div className="sync-box" style={{ padding: 12 }}>
+            <div className="row wrap" style={{ gap: 8, marginBottom: 10 }}>
+              <Btn
+                size="sm"
+                kind="filled"
+                icon="document_scanner"
+                disabled={sfCapturing}
+                onClick={() => labelCameraRef.current?.click()}
+              >
+                {sfCapturing ? 'Reading label…' : 'Capture Nutrition Label'}
+              </Btn>
+              <Btn
+                size="sm"
+                kind="tonal"
+                icon="photo_library"
+                disabled={sfCapturing}
+                onClick={() => labelFileRef.current?.click()}
+              >
+                Upload Label
+              </Btn>
+            </div>
+            {sfErr && <div className="small" style={{ color: 'var(--error)', marginBottom: 8 }}>{sfErr}</div>}
+
+            <form onSubmit={handleSaveFood} className="form" style={{ gap: 10 }}>
+              <div className="row two" style={{ gap: 8 }}>
+                <Field label="Meal / Product name">
+                  <input value={sfName} onChange={e => setSfName(e.target.value)} placeholder="e.g. Amul Protein Lassi" required />
+                </Field>
+                <Field label="Serving / Portion">
+                  <input value={sfPortion} onChange={e => setSfPortion(e.target.value)} placeholder="e.g. 1 pack (200ml)" />
+                </Field>
+              </div>
+              <div className="row two" style={{ gap: 8 }}>
+                <Field label="Calories (kcal)">
+                  <input type="number" min={1} value={sfKcal} onChange={e => setSfKcal(e.target.value)} placeholder="108" required />
+                </Field>
+                <Field label="Visual cues (optional)">
+                  <input value={sfKeywords} onChange={e => setSfKeywords(e.target.value)} placeholder="blue tetra pack, rose lassi" />
+                </Field>
+              </div>
+              <div className="row three" style={{ gap: 8 }}>
+                <Field label="Protein (g)">
+                  <input type="number" min={0} value={sfProtein} onChange={e => setSfProtein(e.target.value)} placeholder="15" />
+                </Field>
+                <Field label="Carbs (g)">
+                  <input type="number" min={0} value={sfCarbs} onChange={e => setSfCarbs(e.target.value)} placeholder="6" />
+                </Field>
+                <Field label="Fat (g)">
+                  <input type="number" min={0} value={sfFat} onChange={e => setSfFat(e.target.value)} placeholder="2" />
+                </Field>
+              </div>
+              <div className="row" style={{ justifyContent: 'flex-end' }}>
+                <Btn type="submit" icon="bookmark_add" disabled={!sfName.trim() || !sfKcal || Number(sfKcal) <= 0}>
+                  Save Meal &amp; Label
+                </Btn>
+              </div>
+            </form>
+          </div>
+
+          <div className="field-label" style={{ marginBottom: 0 }}>Saved Library ({savedFoods.length})</div>
+          {savedFoods.length === 0 ? (
+            <p className="small muted" style={{ margin: 0 }}>No saved meals yet. Capture a nutrition label or save a meal above.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {savedFoods.map(sf => (
+                <div
+                  key={sf.id}
+                  style={{
+                    padding: 10,
+                    borderRadius: 12,
+                    background: 'var(--surface-container-high)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 650 }}>{sf.name}</div>
+                    <div className="small muted">
+                      {sf.portion} · <b>{sf.kcal} kcal</b> · P:{sf.protein}g C:{sf.carbs}g F:{sf.fat}g
+                    </div>
+                  </div>
+                  <Btn
+                    size="sm"
+                    kind="tonal"
+                    icon="add"
+                    onClick={() => {
+                      addMeal(`${sf.name} (${sf.portion})`, sf.kcal, { protein: sf.protein, carbs: sf.carbs, fat: sf.fat })
+                      setSavedOpen(false)
+                    }}
+                  >
+                    Log
+                  </Btn>
+                  <IconBtn icon="delete" kind="standard" title="Delete saved meal" onClick={() => removeSavedFood(sf.id)} />
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </Sheet>
