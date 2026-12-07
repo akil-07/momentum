@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { dateKey, dayCalories, getState, latestWeight, liveMeals, setSettings, useStore } from '../store'
+import { dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, setSettings, useStore } from '../store'
 import { Btn, Chips, Field, spring } from './common'
 import { Icon } from './fx'
 import { motion } from 'motion/react'
@@ -22,6 +22,7 @@ interface ChatTurn {
 }
 
 const QUICK_CRAVINGS = [
+  'Review all the food I ate today and give me advice',
   'I am craving something sweet right now',
   'I want to eat fast food / fried snacks',
   'I am hungry right now, what should I eat?',
@@ -80,12 +81,17 @@ export function FitnessCoach() {
 
   const buildSystemPrompt = () => {
     const nowTc = timeContext()
-    const mealList = meals.length
-      ? meals.map(m => `- ${new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${m.name} (${m.kcal} kcal, P:${m.protein || 0}g C:${m.carbs || 0}g F:${m.fat || 0}g)`).join('\n')
+    const sortedMeals = [...meals].sort((a, b) => a.at - b.at)
+    const mealList = sortedMeals.length
+      ? sortedMeals.map(m => `- ${new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}: ${m.name} (${m.kcal} kcal, P:${m.protein || 0}g C:${m.carbs || 0}g F:${m.fat || 0}g)`).join('\n')
       : 'None logged yet today.'
+    const saved = liveSavedFoods(getState())
+    const savedList = saved.length
+      ? saved.slice(0, 12).map(sf => `- ${sf.name} (${sf.portion}): ${sf.kcal} kcal, P:${sf.protein}g C:${sf.carbs}g F:${sf.fat}g`).join('\n')
+      : 'None saved yet.'
 
     return `You are a supportive, direct, evidence-based personal Nutrition & Craving Trainer inside Momentum.
-The user is talking to you about a food craving or meal they are about to eat right now.
+The user is talking to you about a food craving, meal they are about to eat, or asking you to review their food intake today.
 
 USER'S LIVE STATE RIGHT NOW:
 - Current local time: ${nowTc.timeStr} (${nowTc.period})
@@ -94,15 +100,17 @@ USER'S LIVE STATE RIGHT NOW:
 - Daily Calorie Budget: ${calTarget} kcal | Eaten so far: ${eatenKcal} kcal | Remaining: ${remainingKcal} kcal
 - Macros eaten today: Protein ${totalP}g / ${pTarget}g target | Carbs ${totalC}g | Fat ${totalF}g
 - Movement today: ${steps.toLocaleString()} / ${stepsTarget.toLocaleString()} steps | Active Burn: ${activeKcal} kcal
-- Meals already eaten today:
+- Meals already eaten today (${sortedMeals.length} entries):
 ${mealList}
+- User's saved meals library:
+${savedList}
 
 YOUR JOB:
-1. Evaluate whether eating what they're craving/asking about is GOOD, CAUTION, or WARN right now given:
-   - Their remaining calories (${remainingKcal} kcal) AND the fact that they still need room for later meals/snacks today (don't tell them a huge meal "fits easily" just because it's midday!).
-   - Their protein gap (${Math.max(0, pTarget - totalP)}g left) — be honest when a rice/carb/fried dish is NOT actually high-protein (e.g. biryani protein depends on the actual chicken pieces, not total plate weight).
-   - Their steps/active burn today
-   - The EXACT TIME OF DAY (${nowTc.timeStr} - ${nowTc.period}): e.g. warn clearly if it's late night/past 10 PM or midnight (poor sleep/digestion/mindless snacking), or guide them if it's normal meal time.
+1. **Audit what they ALREADY ate today** ("Meals already eaten today"):
+   - Explicitly reference specific meals they logged today (if any) when giving advice — spot macro gaps (e.g., high carbs/fat so far, low protein so far, or nothing logged yet).
+   - Evaluate their remaining calories (${remainingKcal} kcal) AND leave room for any remaining meals/snacks later today (don't tell them a huge meal "fits easily" just because it's midday!).
+   - Factor in their protein gap (${Math.max(0, pTarget - totalP)}g left) — be honest when a rice/carb/fried dish is NOT actually high-protein (e.g. biryani protein depends on the actual chicken pieces, not total plate weight).
+   - Factor in steps/active burn today and the EXACT TIME OF DAY (${nowTc.timeStr} - ${nowTc.period}).
 2. Give **accurate, non-underestimated** calorie & portion guidance for weight loss (Lose ${st.weeklyLossKg || 0.5} kg/week):
    - Never underestimate oily restaurant food (e.g. 400–500g restaurant biryani is often 700–1,000 kcal, NOT 500–700 kcal; for fat loss suggest ~300–350g (~500–700 kcal) and state that restaurant oil/ghee varies considerably).
    - Prioritize lean protein pieces (e.g. chicken breast/leg) + low-calorie volume (cucumber/kachumber salad ~20–40 kcal, small raita ~50–100 kcal).
@@ -222,8 +230,8 @@ Return ONLY valid JSON matching this exact schema:
         </div>
       ) : (
         <>
-          <p className="small muted" style={{ margin: '6px 0 10px' }}>
-            Craving something or about to eat? Tell your trainer — it checks your remaining calories, protein, steps, and the time of day before giving a verdict.
+          <p className="small muted" style={{ margin: '6px 0 8px' }}>
+            Craving something or want a diet check-in? Your trainer reviews your <b>{meals.length} logged {meals.length === 1 ? 'meal' : 'meals'} today</b> ({eatenKcal} kcal · P:{totalP}g C:{totalC}g F:{totalF}g), steps, and time of day.
           </p>
 
           {/* Quick Craving Chips */}
