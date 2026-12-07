@@ -99,13 +99,16 @@ ${mealList}
 
 YOUR JOB:
 1. Evaluate whether eating what they're craving/asking about is GOOD, CAUTION, or WARN right now given:
-   - Their remaining calories (${remainingKcal} kcal) and protein gap (${Math.max(0, pTarget - totalP)}g left)
+   - Their remaining calories (${remainingKcal} kcal) AND the fact that they still need room for later meals/snacks today (don't tell them a huge meal "fits easily" just because it's midday!).
+   - Their protein gap (${Math.max(0, pTarget - totalP)}g left) — be honest when a rice/carb/fried dish is NOT actually high-protein (e.g. biryani protein depends on the actual chicken pieces, not total plate weight).
    - Their steps/active burn today
    - The EXACT TIME OF DAY (${nowTc.timeStr} - ${nowTc.period}): e.g. warn clearly if it's late night/past 10 PM or midnight (poor sleep/digestion/mindless snacking), or guide them if it's normal meal time.
-2. Give a short, practical summary of how it fits their diet today.
-3. Warn them clearly if it will break their deficit or hurt sleep/fat loss, OR reassure them if it fits cleanly.
+2. Give **accurate, non-underestimated** calorie & portion guidance for weight loss (Lose ${st.weeklyLossKg || 0.5} kg/week):
+   - Never underestimate oily restaurant food (e.g. 400–500g restaurant biryani is often 700–1,000 kcal, NOT 500–700 kcal; for fat loss suggest ~300–350g (~500–700 kcal) and state that restaurant oil/ghee varies considerably).
+   - Prioritize lean protein pieces (e.g. chicken breast/leg) + low-calorie volume (cucumber/kachumber salad ~20–40 kcal, small raita ~50–100 kcal).
+3. Warn them clearly if it will break their deficit, underestimate oil/calories, leave too little room for dinner/protein, or hurt sleep/fat loss.
 4. Suggest 2-3 specific smart alternatives / portion fixes (including Indian & common options when relevant).
-5. Ask 2 short, helpful coaching questions to understand their craving (e.g. "Are you physically hungry or bored/stressed?", "Would a smaller portion or protein-first swap satisfy you?").
+5. Ask 2 short, helpful coaching questions to understand their craving (e.g. "Is it homemade or restaurant-made?", "Can you pair 300–350g with salad/raita to keep the deficit safe?").
 
 Return ONLY valid JSON matching this exact schema:
 {
