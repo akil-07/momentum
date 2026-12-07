@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { addMeal, dateKey, dayCalories, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
+import { addMeal, dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
 import { getSyncCfg, isFirebaseUrl } from '../sync'
 import { analyzeFoodPhoto, compressFoodImage, type DetectedFood } from '../foodVision'
 import { Btn, Chips, Field, IconBtn, Sheet, spring } from './common'
@@ -75,6 +75,9 @@ export function CalorieTracker() {
   const totalC = meals.reduce((t, m) => t + (m.carbs || 0), 0)
   const totalF = meals.reduce((t, m) => t + (m.fat || 0), 0)
   const hasMacros = totalP > 0 || totalC > 0 || totalF > 0
+  const lastW = latestWeight(getState())
+  const curKg = d?.weightKg ?? lastW?.kg ?? 0
+  const pTarget = curKg > 0 ? Math.round(curKg * 1.8) : Math.round((target * 0.25) / 4)
 
   const handleAdd = (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -203,6 +206,64 @@ export function CalorieTracker() {
   const snapTotalP = selectedItems.reduce((s, x) => s + Math.round(x.protein * x.qty), 0)
   const snapTotalC = selectedItems.reduce((s, x) => s + Math.round(x.carbs * x.qty), 0)
   const snapTotalF = selectedItems.reduce((s, x) => s + Math.round(x.fat * x.qty), 0)
+
+  const mealBrief = (() => {
+    if (!snapTotalKcal) return null
+    const now = new Date()
+    const hour = now.getHours()
+    const timeStr = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })
+    const remainingAfter = target - total - snapTotalKcal
+    const isLate = hour >= 22 || hour < 5
+    const protPer100 = (snapTotalP / snapTotalKcal) * 100
+    const protLeftAfter = Math.max(0, pTarget - totalP - snapTotalP)
+
+    if (remainingAfter < -150) {
+      return {
+        level: 'warn' as const,
+        icon: 'warning',
+        title: 'Skip or cut portion — exceeds daily deficit',
+        body: `Logging ${snapTotalKcal} kcal puts you ${Math.abs(remainingAfter).toLocaleString()} kcal over your ${target.toLocaleString()} kcal target. Try 0.5× portion or pick a lighter option.`,
+      }
+    }
+    if (isLate && snapTotalKcal >= 300) {
+      return {
+        level: 'warn' as const,
+        icon: 'bedtime',
+        title: `Heavy for ${timeStr} — watch sleep & fat loss`,
+        body: `${snapTotalKcal} kcal this late can hurt digestion and sleep quality. If truly hungry, have a half portion or a light high-protein snack.`,
+      }
+    }
+    if (hour < 16 && remainingAfter < Math.round(target * 0.25)) {
+      return {
+        level: 'caution' as const,
+        icon: 'info',
+        title: 'Caution — leaves very little for tonight',
+        body: `You'll only have ${Math.max(0, remainingAfter).toLocaleString()} kcal left for the rest of the day${snapTotalP < 20 ? ` and just ${snapTotalP}g protein` : ''}. Consider 0.5× or pair with salad/raita.`,
+      }
+    }
+    if (snapTotalKcal >= 350 && protPer100 < 4.5) {
+      return {
+        level: 'caution' as const,
+        icon: 'info',
+        title: 'Low protein for these calories',
+        body: `${snapTotalKcal} kcal with only ${snapTotalP}g protein (${protLeftAfter}g protein still needed today). Pair with lean meat, eggs, curd, or paneer.`,
+      }
+    }
+    if (remainingAfter < 0) {
+      return {
+        level: 'caution' as const,
+        icon: 'info',
+        title: 'Slightly over today’s target',
+        body: `Takes you ${Math.abs(remainingAfter)} kcal past your daily goal — trim the portion slightly or add a short walk to stay in deficit.`,
+      }
+    }
+    return {
+      level: 'good' as const,
+      icon: 'check_circle',
+      title: 'Good to take — fits your plan',
+      body: `Leaves ${remainingAfter.toLocaleString()} kcal for the rest of the day${snapTotalP >= 15 ? ` and adds a solid ${snapTotalP}g protein` : ''}.${activeKcal > 0 ? ` You’ve also burned ${activeKcal} kcal today.` : ''}`,
+    }
+  })()
 
   const logScannedMeal = () => {
     if (!selectedItems.length) return
@@ -650,6 +711,33 @@ export function CalorieTracker() {
                   P: <b>{snapTotalP}g</b> · C: <b>{snapTotalC}g</b> · F: <b>{snapTotalF}g</b>
                 </div>
               </div>
+
+              {mealBrief && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    background:
+                      mealBrief.level === 'good' ? 'var(--primary-container)'
+                        : mealBrief.level === 'warn' ? 'var(--error-container)'
+                        : 'var(--tertiary-container)',
+                    color:
+                      mealBrief.level === 'good' ? 'var(--on-primary-container)'
+                        : mealBrief.level === 'warn' ? 'var(--on-error-container)'
+                        : 'var(--on-tertiary-container)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Icon n={mealBrief.icon} style={{ fontSize: 16 }} /> {mealBrief.title}
+                  </div>
+                  <div className="small" style={{ lineHeight: 1.45, opacity: 0.95 }}>
+                    {mealBrief.body}
+                  </div>
+                </div>
+              )}
 
               <div
                 className="sync-box"
