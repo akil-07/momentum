@@ -48,6 +48,8 @@ export function CalorieTracker() {
   const [items, setItems] = useState<DetectedFood[]>([])
   const [keyInput, setKeyInput] = useState(visionKey)
   const [provInput, setProvInput] = useState<'gemini' | 'openai'>(visionProvider)
+  const [saveScanAsMeal, setSaveScanAsMeal] = useState(false)
+  const [saveScanName, setSaveScanName] = useState('')
 
   // Save Meal & Capture Nutrition Label state
   const labelCameraRef = useRef<HTMLInputElement>(null)
@@ -98,10 +100,13 @@ export function CalorieTracker() {
     setScanErr('')
     setItems([])
     setSummary('')
+    setSaveScanAsMeal(false)
+    setSaveScanName('')
     try {
       const res = await analyzeFoodPhoto(img.base64, img.mime, prov, key, savedFoods)
       setSummary(res.summary)
       setItems(res.items)
+      setSaveScanName(res.items.length === 1 ? res.items[0].name : res.items.map(x => x.name).join(' + '))
     } catch (err) {
       setScanErr(err instanceof Error ? err.message : String(err))
     } finally {
@@ -201,6 +206,20 @@ export function CalorieTracker() {
 
   const logScannedMeal = () => {
     if (!selectedItems.length) return
+    if (saveScanAsMeal) {
+      const fallbackName = selectedItems.length === 1 ? selectedItems[0].name : selectedItems.map(x => x.name).join(' + ')
+      const portion = selectedItems.length === 1
+        ? (selectedItems[0].qty !== 1 ? `${selectedItems[0].qty}× ${selectedItems[0].portion}` : selectedItems[0].portion)
+        : '1 meal'
+      saveFoodLabel({
+        name: saveScanName.trim() || fallbackName,
+        portion,
+        kcal: snapTotalKcal,
+        protein: snapTotalP,
+        carbs: snapTotalC,
+        fat: snapTotalF,
+      })
+    }
     for (const it of selectedItems) {
       const qLabel = it.qty !== 1 ? ` (${it.qty}×)` : ''
       addMeal(`${it.name}${qLabel}`, Math.round(it.kcal * it.qty), {
@@ -212,6 +231,7 @@ export function CalorieTracker() {
     setSnapOpen(false)
     setSnapImg(null)
     setItems([])
+    setSaveScanAsMeal(false)
   }
 
   return (
@@ -564,8 +584,8 @@ export function CalorieTracker() {
             <>
               <Btn kind="text" onClick={() => fileRef.current?.click()}>Retake</Btn>
               <span className="grow" />
-              <Btn icon="check" disabled={!selectedItems.length} onClick={logScannedMeal}>
-                Log {snapTotalKcal} kcal
+              <Btn icon={saveScanAsMeal ? 'bookmark_added' : 'check'} disabled={!selectedItems.length} onClick={logScannedMeal}>
+                {saveScanAsMeal ? `Save & Log ${snapTotalKcal} kcal` : `Log ${snapTotalKcal} kcal`}
               </Btn>
             </>
           ) : undefined
@@ -629,6 +649,38 @@ export function CalorieTracker() {
                 <div className="small muted">
                   P: <b>{snapTotalP}g</b> · C: <b>{snapTotalC}g</b> · F: <b>{snapTotalF}g</b>
                 </div>
+              </div>
+
+              <div
+                className="sync-box"
+                style={{
+                  padding: 10,
+                  borderColor: saveScanAsMeal ? 'var(--primary)' : undefined,
+                  background: saveScanAsMeal ? 'var(--primary-container)' : undefined,
+                  color: saveScanAsMeal ? 'var(--on-primary-container)' : undefined,
+                }}
+              >
+                <div
+                  className="row"
+                  style={{ gap: 8, cursor: 'pointer', alignItems: 'center' }}
+                  onClick={() => setSaveScanAsMeal(v => !v)}
+                >
+                  <Icon n={saveScanAsMeal ? 'check_box' : 'check_box_outline_blank'} />
+                  <div className="grow" style={{ fontSize: 13, fontWeight: 600 }}>
+                    Save this as a meal so I don&apos;t need to scan it every time
+                  </div>
+                </div>
+                {saveScanAsMeal && (
+                  <div style={{ marginTop: 8 }}>
+                    <Field label="Meal name in your Saved Library">
+                      <input
+                        value={saveScanName}
+                        onChange={e => setSaveScanName(e.target.value)}
+                        placeholder="e.g. My Morning Oats / Protein Shake"
+                      />
+                    </Field>
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
