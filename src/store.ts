@@ -48,11 +48,7 @@ export interface Span {
 export interface MealEntry {
   id: string; name: string; kcal: number
   protein?: number; carbs?: number; fat?: number
-  at: number; u: number; del?: boolean
-}
-export interface MealEntry {
-  id: string; name: string; kcal: number
-  protein?: number; carbs?: number; fat?: number
+  photo?: string; photos?: string[]
   at: number; u: number; del?: boolean
 }
 export interface MealEntry {
@@ -241,6 +237,7 @@ export interface SavedFood {
   carbs: number
   fat: number
   keywords?: string
+  photo?: string
   at: number
   u: number
   del?: boolean
@@ -1343,7 +1340,7 @@ export function redeemTreat(what: string) {
 export const liveMeals = (d?: Day) => Object.values(d?.calories || {}).filter(m => !m.del).sort((a, b) => b.at - a.at)
 export const dayCalories = (d?: Day) => liveMeals(d).reduce((t, m) => t + m.kcal, 0)
 
-export function addMeal(name: string, kcal: number, macros?: { protein?: number; carbs?: number; fat?: number }) {
+export function addMeal(name: string, kcal: number, macros?: { protein?: number; carbs?: number; fat?: number; photo?: string; photos?: string[] }) {
   ensureToday()
   const id = 'm-' + uid(), now = Date.now()
   const entry: MealEntry = {
@@ -1353,6 +1350,8 @@ export function addMeal(name: string, kcal: number, macros?: { protein?: number;
     ...(macros?.protein ? { protein: Math.max(0, Math.round(macros.protein)) } : {}),
     ...(macros?.carbs ? { carbs: Math.max(0, Math.round(macros.carbs)) } : {}),
     ...(macros?.fat ? { fat: Math.max(0, Math.round(macros.fat)) } : {}),
+    ...(macros?.photo ? { photo: macros.photo } : {}),
+    ...(macros?.photos?.length ? { photos: macros.photos } : {}),
     at: now,
     u: now,
   }
@@ -1401,7 +1400,7 @@ export const liveSavedFoods = (s: State = state) =>
 
 export function saveFoodLabel(food: {
   id?: string; name: string; portion: string; kcal: number
-  protein?: number; carbs?: number; fat?: number; keywords?: string
+  protein?: number; carbs?: number; fat?: number; keywords?: string; photo?: string
 }) {
   const now = Date.now()
   const existing = food.id ? state.savedFoods?.[food.id] : undefined
@@ -1415,6 +1414,7 @@ export function saveFoodLabel(food: {
     carbs: Math.max(0, Math.round(food.carbs || 0)),
     fat: Math.max(0, Math.round(food.fat || 0)),
     ...(food.keywords?.trim() ? { keywords: food.keywords.trim() } : {}),
+    ...(food.photo || existing?.photo ? { photo: food.photo || existing?.photo } : {}),
     at: existing?.at || now,
     u: now,
   }

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addMeal, dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
 import { getSyncCfg, isFirebaseUrl } from '../sync'
-import { analyzeFoodPhoto, analyzeFoodPhotos, compressFoodImage, type DetectedFood } from '../foodVision'
+import { analyzeFoodPhoto, analyzeFoodPhotos, compressFoodImage, makeMealThumb, type DetectedFood } from '../foodVision'
 import { Btn, Chips, Field, IconBtn, Sheet, spring } from './common'
 import { Icon } from './fx'
 import { Shape, WavyBar } from './shapes'
@@ -53,6 +53,7 @@ export function CalorieTracker() {
   const [saveScanName, setSaveScanName] = useState('')
   const [correctionNote, setCorrectionNote] = useState('')
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
+  const [previewMeal, setPreviewMeal] = useState<{ name: string; photos: string[] } | null>(null)
 
   // Save Meal & Capture Nutrition Label state
   const labelCameraRef = useRef<HTMLInputElement>(null)
@@ -276,8 +277,10 @@ export function CalorieTracker() {
     }
   })()
 
-  const logScannedMeal = () => {
+  const logScannedMeal = async () => {
     if (!selectedItems.length) return
+    const thumbs = await Promise.all(snapImgs.map(im => makeMealThumb(im.dataUrl)))
+    const mainPhoto = thumbs[0]
     if (saveScanAsMeal) {
       const fallbackName = selectedItems.length === 1 ? selectedItems[0].name : selectedItems.map(x => x.name).join(' + ')
       const portion = selectedItems.length === 1
@@ -290,20 +293,24 @@ export function CalorieTracker() {
         protein: snapTotalP,
         carbs: snapTotalC,
         fat: snapTotalF,
+        photo: mainPhoto,
       })
     }
-    for (const it of selectedItems) {
+    for (let i = 0; i < selectedItems.length; i++) {
+      const it = selectedItems[i]
       const qLabel = it.qty !== 1 ? ` (${it.qty}×)` : ''
       addMeal(`${it.name}${qLabel}`, Math.round(it.kcal * it.qty), {
         protein: Math.round(it.protein * it.qty),
         carbs: Math.round(it.carbs * it.qty),
         fat: Math.round(it.fat * it.qty),
+        ...(i === 0 && mainPhoto ? { photo: mainPhoto, photos: thumbs } : {}),
       })
     }
     setSnapOpen(false)
     setSnapImgs([])
     setItems([])
     setSaveScanAsMeal(false)
+    setShowList(true)
   }
 
   return (
@@ -401,13 +408,13 @@ export function CalorieTracker() {
       {savedFoods.length > 0 && (
         <div className="row wrap" style={{ gap: 6, marginBottom: 10 }}>
           <span className="small muted" style={{ fontSize: 11, fontWeight: 700 }}>SAVED:</span>
-          {savedFoods.slice(0, 6).map(sf => (
+            {savedFoods.slice(0, 6).map(sf => (
             <button
               key={sf.id}
               type="button"
               className="chip mini"
               title={`${sf.name} (${sf.portion}) · P:${sf.protein}g C:${sf.carbs}g F:${sf.fat}g`}
-              onClick={() => addMeal(`${sf.name} (${sf.portion})`, sf.kcal, { protein: sf.protein, carbs: sf.carbs, fat: sf.fat })}
+              onClick={() => addMeal(`${sf.name} (${sf.portion})`, sf.kcal, { protein: sf.protein, carbs: sf.carbs, fat: sf.fat, photo: sf.photo })}
             >
               + {sf.name} · {sf.kcal}
             </button>
@@ -533,6 +540,20 @@ export function CalorieTracker() {
                   fontSize: 13,
                 }}
               >
+                {m.photo && (
+                  <button
+                    type="button"
+                    title="View food photo"
+                    onClick={() => setPreviewMeal({ name: m.name, photos: m.photos?.length ? m.photos : [m.photo!] })}
+                    style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    <img
+                      src={m.photo}
+                      alt={m.name}
+                      style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'cover', display: 'block', border: '1px solid var(--outline-variant)' }}
+                    />
+                  </button>
+                )}
                 <span className="muted" style={{ fontSize: 11 }}>
                   {new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
@@ -1038,9 +1059,20 @@ export function CalorieTracker() {
                   }}
                 >
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 650 }}>{sf.name}</div>
-                    <div className="small muted">
-                      {sf.portion} · <b>{sf.kcal} kcal</b> · P:{sf.protein}g C:{sf.carbs}g F:{sf.fat}g
+                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                      {sf.photo && (
+                        <img
+                          src={sf.photo}
+                          alt={sf.name}
+                          style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                        />
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 650 }}>{sf.name}</div>
+                        <div className="small muted">
+                          {sf.portion} · <b>{sf.kcal} kcal</b> · P:{sf.protein}g C:{sf.carbs}g F:{sf.fat}g
+                        </div>
+                      </div>
                     </div>
                   </div>
                   <Btn
@@ -1048,7 +1080,7 @@ export function CalorieTracker() {
                     kind="tonal"
                     icon="add"
                     onClick={() => {
-                      addMeal(`${sf.name} (${sf.portion})`, sf.kcal, { protein: sf.protein, carbs: sf.carbs, fat: sf.fat })
+                      addMeal(`${sf.name} (${sf.portion})`, sf.kcal, { protein: sf.protein, carbs: sf.carbs, fat: sf.fat, photo: sf.photo })
                       setSavedOpen(false)
                     }}
                   >
@@ -1059,6 +1091,20 @@ export function CalorieTracker() {
               ))}
             </div>
           )}
+        </div>
+      </Sheet>
+
+      {/* Logged Meal Photo Preview Sheet */}
+      <Sheet open={!!previewMeal} onClose={() => setPreviewMeal(null)} title={previewMeal?.name || 'Meal Photo'}>
+        <div className="form" style={{ gap: 10 }}>
+          {previewMeal?.photos.map((src, idx) => (
+            <img
+              key={idx}
+              src={src}
+              alt={`${previewMeal.name} ${idx + 1}`}
+              style={{ width: '100%', maxHeight: 340, objectFit: 'contain', borderRadius: 14, background: '#000' }}
+            />
+          ))}
         </div>
       </Sheet>
     </section>

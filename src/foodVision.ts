@@ -48,6 +48,30 @@ export function compressFoodImage(file: File, maxDim = 1280): Promise<{ base64: 
   })
 }
 
+/** Create a lightweight JPEG thumbnail (~240px) suitable for storing on logged meals */
+export function makeMealThumb(dataUrl: string, maxDim = 240): Promise<string> {
+  return new Promise(resolve => {
+    const img = new Image()
+    img.onload = () => {
+      let { width, height } = img
+      if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height)
+        width = Math.round(width * scale)
+        height = Math.round(height * scale)
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return resolve(dataUrl)
+      ctx.drawImage(img, 0, 0, width, height)
+      resolve(canvas.toDataURL('image/jpeg', 0.68))
+    }
+    img.onerror = () => resolve(dataUrl)
+    img.src = dataUrl
+  })
+}
+
 const NUTRITION_PROMPT = `You are a precision nutritionist AI (like HealthifyMe Snap).
 Analyze the image carefully. It will be either:
 (A) A **Nutrition Facts / Nutritional Information label** on the back of a packaged food/drink, OR
