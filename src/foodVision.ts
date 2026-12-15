@@ -62,6 +62,12 @@ Follow these exact rules:
   - Include the product name if visible (else "Packaged Food (Label)") and mention "Exact values read from nutrition label" in \`summary\`.
 - **IF A PACKAGED PRODUCT FRONT IS VISIBLE (no label):**
   - Identify the exact brand/product and pack size if readable, and provide its standard official nutrition values.
+- **IF A KITCHEN FOOD WEIGHING SCALE IS VISIBLE:**
+  - Read the **EXACT number & unit on the scale display** (e.g., 185 g, 240 ml, 0.35 kg).
+  - Calculate calories and macros for that **exact weighed amount** (instead of guessing a generic serving), and write e.g. "185g (on scale)" in \`portion\`.
+  - If one photo shows a food item and another photo shows its nutrition label or scale reading, combine them together accurately.
+- **IF MULTIPLE PHOTOS ARE PROVIDED:**
+  - Analyze all photos together: if they show different food items/bowls on a scale or plate, list each distinct item once; if two photos show the same meal from different angles (or food + its label), combine the info rather than double-counting.
 - **IF A PLATED / COOKED MEAL:**
   - Always estimate the **TOTAL food visible in the entire photo** (do not randomly guess 1 serving vs whole platter). If it looks like a sharing platter (e.g., 2 full chicken leg quarters + large mound of rice), note in \`summary\` that it's the total for the full platter shown so the user can adjust \`qty\` (e.g. 0.5).
   - Break down every distinct component into separate \`items\` with realistic weights/counts (e.g., protein/meat pieces counted explicitly, rice in cups/grams, visible nuts/toppings, and cooking oil/ghee/butter).
@@ -141,9 +147,8 @@ You MUST strictly follow these corrections:
   return out
 }
 
-export async function analyzeFoodPhoto(
-  base64: string,
-  mime: string,
+export async function analyzeFoodPhotos(
+  images: Array<{ base64: string; mime: string }>,
   provider: 'gemini' | 'openai',
   apiKey: string,
   savedFoods?: SavedFood[],
@@ -151,6 +156,7 @@ export async function analyzeFoodPhoto(
 ): Promise<FoodAnalysis> {
   const key = apiKey.replace(/\s+/g, '')
   if (!key) throw new Error('Please add your free Gemini API key first')
+  if (!images.length) throw new Error('Please select at least one image')
   const prompt = buildNutritionPrompt(savedFoods, userNote)
 
   // 1. Try same-origin /api/vision proxy first (avoids iOS Safari CORS / "Load failed" issues on Vercel & local server)
@@ -158,7 +164,14 @@ export async function analyzeFoodPhoto(
     const proxyRes = await fetch('/api/vision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ base64, mime, provider, apiKey: key, prompt }),
+      body: JSON.stringify({
+        base64: images[0].base64,
+        mime: images[0].mime,
+        images,
+        provider,
+        apiKey: key,
+        prompt,
+      }),
     })
     const ct = proxyRes.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
@@ -183,14 +196,14 @@ export async function analyzeFoodPhoto(
       },
       body: JSON.stringify({
         model: 'gpt-4o-mini',
-        temperature: 0.2,
+        temperature: 0,
         response_format: { type: 'json_object' },
         messages: [
           {
             role: 'user',
             content: [
               { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } },
+              ...images.map(im => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.base64}` } })),
             ],
           },
         ],
@@ -223,7 +236,7 @@ export async function analyzeFoodPhoto(
           {
             parts: [
               { text: prompt },
-              { inline_data: { mime_type: mime, data: base64 } },
+              ...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.base64 } })),
             ],
           },
         ],
@@ -241,4 +254,15 @@ export async function analyzeFoodPhoto(
     throw new Error(lastError)
   }
   throw new Error(lastError)
+}
+
+export async function analyzeFoodPhoto(
+  base64: string,
+  mime: string,
+  provider: 'gemini' | 'openai',
+  apiKey: string,
+  savedFoods?: SavedFood[],
+  userNote?: string
+): Promise<FoodAnalysis> {
+  return analyzeFoodPhotos([{ base64, mime }], provider, apiKey, savedFoods, userNote)
 }

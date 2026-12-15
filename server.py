@@ -409,24 +409,28 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json(500, {'error': str(e)})
             return self.json(last_code, {'error': last_err})
         if path == '/api/vision':
-            b = self.body(4 * 1024 * 1024)
+            b = self.body(8 * 1024 * 1024)
             if b is None:
                 return
             key = re.sub(r'\s+', '', str(b.get('apiKey') or ''))
             base64_data = str(b.get('base64') or '')
             mime = str(b.get('mime') or 'image/jpeg')
+            raw_imgs = b.get('images')
+            imgs = [{'base64': str(x.get('base64') or ''), 'mime': str(x.get('mime') or 'image/jpeg')} for x in (raw_imgs or []) if isinstance(x, dict) and x.get('base64')]
+            if not imgs and base64_data:
+                imgs = [{'base64': base64_data, 'mime': mime}]
             provider = str(b.get('provider') or 'gemini')
             prompt = str(b.get('prompt') or '')
-            if not key or not base64_data:
+            if not key or not imgs:
                 return self.json(400, {'error': 'Missing API key or image'})
             if provider == 'openai':
                 req = urllib.request.Request(
                     'https://api.openai.com/v1/chat/completions',
                     data=json.dumps({
                         'model': 'gpt-4o-mini',
-                        'temperature': 0.2,
+                        'temperature': 0,
                         'response_format': {'type': 'json_object'},
-                        'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': prompt}, {'type': 'image_url', 'image_url': {'url': f'data:{mime};base64,{base64_data}'}}]}],
+                        'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': prompt}] + [{'type': 'image_url', 'image_url': {'url': f"data:{im['mime']};base64,{im['base64']}"}} for im in imgs]}],
                     }).encode('utf-8'),
                     headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {key}'},
                 )
@@ -448,7 +452,7 @@ class Handler(SimpleHTTPRequestHandler):
                 req = urllib.request.Request(
                     url,
                     data=json.dumps({
-                        'contents': [{'parts': [{'text': prompt}, {'inline_data': {'mime_type': mime, 'data': base64_data}}]}],
+                        'contents': [{'parts': [{'text': prompt}] + [{'inline_data': {'mime_type': im['mime'], 'data': im['base64']}} for im in imgs]}],
                         'generationConfig': gen_cfg,
                     }).encode('utf-8'),
                     headers={'Content-Type': 'application/json'},

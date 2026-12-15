@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addMeal, dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
 import { getSyncCfg, isFirebaseUrl } from '../sync'
-import { analyzeFoodPhoto, compressFoodImage, type DetectedFood } from '../foodVision'
+import { analyzeFoodPhoto, analyzeFoodPhotos, compressFoodImage, type DetectedFood } from '../foodVision'
 import { Btn, Chips, Field, IconBtn, Sheet, spring } from './common'
 import { Icon } from './fx'
 import { Shape, WavyBar } from './shapes'
@@ -40,8 +40,9 @@ export function CalorieTracker() {
   // Snap photo scanner state
   const fileRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
+  const snapAppendRef = useRef(false)
   const [snapOpen, setSnapOpen] = useState(false)
-  const [snapImg, setSnapImg] = useState<{ base64: string; mime: string; dataUrl: string } | null>(null)
+  const [snapImgs, setSnapImgs] = useState<Array<{ base64: string; mime: string; dataUrl: string }>>([])
   const [scanning, setScanning] = useState(false)
   const [scanErr, setScanErr] = useState('')
   const [summary, setSummary] = useState('')
@@ -100,7 +101,8 @@ export function CalorieTracker() {
     }
   }
 
-  const runAnalysis = async (img: { base64: string; mime: string }, prov: 'gemini' | 'openai', key: string, note?: string) => {
+  const runAnalysis = async (imgs: Array<{ base64: string; mime: string }>, prov: 'gemini' | 'openai', key: string, note?: string) => {
+    if (!imgs.length) return
     setScanning(true)
     setScanErr('')
     setItems([])
@@ -109,7 +111,7 @@ export function CalorieTracker() {
     setSaveScanName('')
     setEditingItemId(null)
     try {
-      const res = await analyzeFoodPhoto(img.base64, img.mime, prov, key, savedFoods, note)
+      const res = await analyzeFoodPhotos(imgs, prov, key, savedFoods, note)
       setSummary(res.summary)
       setItems(res.items)
       setSaveScanName(res.items.length === 1 ? res.items[0].name : res.items.map(x => x.name).join(' + '))
@@ -121,24 +123,27 @@ export function CalorieTracker() {
   }
 
   const onFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+    const files = Array.from(e.target.files || [])
     e.target.value = ''
-    if (!file) return
+    const append = snapAppendRef.current
+    snapAppendRef.current = false
+    if (!files.length) return
     try {
-      const img = await compressFoodImage(file)
-      setSnapImg(img)
-      setCorrectionNote('')
+      const compressed = await Promise.all(files.map(f => compressFoodImage(f)))
+      const nextImgs = append ? [...snapImgs, ...compressed] : compressed
+      setSnapImgs(nextImgs)
+      if (!append) setCorrectionNote('')
       setKeyInput(visionKey)
       setProvInput(visionProvider)
       setSnapOpen(true)
       if (visionKey.trim()) {
-        void runAnalysis(img, visionProvider, visionKey)
+        void runAnalysis(nextImgs, visionProvider, visionKey, append ? correctionNote : undefined)
       } else {
         setScanErr('')
         setItems([])
       }
     } catch {
-      toast('Could not read the selected image', 'error')
+      toast('Could not read the selected image(s)', 'error')
     }
   }
 
@@ -146,7 +151,7 @@ export function CalorieTracker() {
     const kTrim = keyInput.trim()
     if (!kTrim) return
     setSettings({ visionProvider: provInput, visionKey: kTrim })
-    if (snapImg) void runAnalysis(snapImg, provInput, kTrim)
+    if (snapImgs.length) void runAnalysis(snapImgs, provInput, kTrim, correctionNote)
   }
 
   const onLabelPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -296,7 +301,7 @@ export function CalorieTracker() {
       })
     }
     setSnapOpen(false)
-    setSnapImg(null)
+    setSnapImgs([])
     setItems([])
     setSaveScanAsMeal(false)
   }
@@ -341,7 +346,7 @@ export function CalorieTracker() {
 
       {/* Hidden inputs for Camera & Gallery */}
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onFilePicked} />
-      <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFilePicked} />
+      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFilePicked} />
       <input ref={labelCameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onLabelPicked} />
       <input ref={labelFileRef} type="file" accept="image/*" hidden onChange={onLabelPicked} />
 
@@ -659,9 +664,38 @@ export function CalorieTracker() {
         }
       >
         <div className="form">
-          {snapImg && (
-            <div style={{ borderRadius: 16, overflow: 'hidden', maxHeight: 220, background: '#000', display: 'flex', justifyContent: 'center' }}>
-              <img src={snapImg.dataUrl} alt="Meal preview" style={{ maxHeight: 220, maxWidth: '100%', objectFit: 'contain' }} />
+          {snapImgs.length > 0 && (
+            <div className="form" style={{ gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
+                {snapImgs.map((im, idx) => (
+                  <div key={idx} style={{ position: 'relative', flex: '0 0 auto', borderRadius: 12, overflow: 'hidden', background: '#000', border: '1px solid var(--outline-variant)' }}>
+                    <img src={im.dataUrl} alt={`Meal photo ${idx + 1}`} style={{ height: 130, width: snapImgs.length === 1 ? 240 : 140, objectFit: 'cover', display: 'block' }} />
+                    {snapImgs.length > 1 && (
+                      <button
+                        type="button"
+                        title="Remove photo"
+                        onClick={() => {
+                          const next = snapImgs.filter((_, i) => i !== idx)
+                          setSnapImgs(next)
+                          if (next.length && visionKey.trim()) void runAnalysis(next, visionProvider, visionKey, correctionNote)
+                        }}
+                        style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 999, border: 'none', background: 'rgba(0,0,0,0.72)', color: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', fontSize: 13 }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
+                <Btn size="sm" kind="tonal" icon="add_a_photo" onClick={() => { snapAppendRef.current = true; cameraRef.current?.click() }}>
+                  + Add photo
+                </Btn>
+                <Btn size="sm" kind="tonal" icon="add_photo_alternate" onClick={() => { snapAppendRef.current = true; fileRef.current?.click() }}>
+                  + Add from gallery
+                </Btn>
+                <span className="small muted" style={{ fontSize: 11 }}>Tip: Place food on a digital scale to read exact grams</span>
+              </div>
             </div>
           )}
 
@@ -790,7 +824,7 @@ export function CalorieTracker() {
                       onClick={() => {
                         const next = correctionNote.trim() ? `${correctionNote.trim()}, ${chip.toLowerCase()}` : chip
                         setCorrectionNote(next)
-                        if (snapImg && visionKey.trim()) void runAnalysis(snapImg, visionProvider, visionKey, next)
+                        if (snapImgs.length && visionKey.trim()) void runAnalysis(snapImgs, visionProvider, visionKey, next)
                       }}
                     >
                       {chip}
@@ -804,17 +838,17 @@ export function CalorieTracker() {
                     placeholder="e.g. Paneer bhurji not egg, no oil added, 150g..."
                     style={{ flex: 1, minWidth: 0, padding: '6px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 12 }}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' && correctionNote.trim() && snapImg && visionKey.trim()) {
+                      if (e.key === 'Enter' && correctionNote.trim() && snapImgs.length && visionKey.trim()) {
                         e.preventDefault()
-                        void runAnalysis(snapImg, visionProvider, visionKey, correctionNote)
+                        void runAnalysis(snapImgs, visionProvider, visionKey, correctionNote)
                       }
                     }}
                   />
                   <Btn
                     size="sm"
                     icon="refresh"
-                    disabled={!correctionNote.trim() || !snapImg || !visionKey.trim()}
-                    onClick={() => snapImg && void runAnalysis(snapImg, visionProvider, visionKey, correctionNote)}
+                    disabled={!correctionNote.trim() || !snapImgs.length || !visionKey.trim()}
+                    onClick={() => snapImgs.length && void runAnalysis(snapImgs, visionProvider, visionKey, correctionNote)}
                   >
                     Re-scan
                   </Btn>

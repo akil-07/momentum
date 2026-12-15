@@ -3,10 +3,13 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' })
   }
   try {
-    const { base64, mime, provider, apiKey, prompt } = req.body || {}
+    const { base64, mime, images, provider, apiKey, prompt } = req.body || {}
     const key = String(apiKey || '').replace(/\s+/g, '')
     if (!key) return res.status(400).json({ error: 'Missing API key' })
-    if (!base64) return res.status(400).json({ error: 'Missing image data' })
+    const imgs = Array.isArray(images) && images.length
+      ? images.filter(x => x?.base64).map(x => ({ base64: String(x.base64), mime: String(x.mime || 'image/jpeg') }))
+      : (base64 ? [{ base64: String(base64), mime: String(mime || 'image/jpeg') }] : [])
+    if (!imgs.length) return res.status(400).json({ error: 'Missing image data' })
 
     if (provider === 'openai') {
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -14,13 +17,13 @@ export default async function handler(req, res) {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify({
           model: 'gpt-4o-mini',
-          temperature: 0.2,
+          temperature: 0,
           response_format: { type: 'json_object' },
           messages: [{
             role: 'user',
             content: [
               { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } },
+              ...imgs.map(im => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.base64}` } })),
             ],
           }],
         }),
@@ -47,7 +50,7 @@ export default async function handler(req, res) {
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(8000),
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
+            contents: [{ parts: [{ text: prompt }, ...imgs.map(im => ({ inline_data: { mime_type: im.mime, data: im.base64 } }))] }],
             generationConfig: genCfg,
           }),
         })
