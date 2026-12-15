@@ -109,13 +109,14 @@ function parseResult(rawText: string): FoodAnalysis {
   }
 }
 
-function buildNutritionPrompt(savedFoods?: SavedFood[]): string {
+function buildNutritionPrompt(savedFoods?: SavedFood[], userNote?: string): string {
+  let out = NUTRITION_PROMPT
   const list = (savedFoods || []).filter(f => !f.del)
-  if (!list.length) return NUTRITION_PROMPT
-  const lines = list.map(f =>
-    `- "${f.name}" (${f.portion}): ${f.kcal} kcal, Protein ${f.protein}g, Carbs ${f.carbs}g, Fat ${f.fat}g${f.keywords ? ` [cues: ${f.keywords}]` : ''}`
-  ).join('\n')
-  return `${NUTRITION_PROMPT}
+  if (list.length) {
+    const lines = list.map(f =>
+      `- "${f.name}" (${f.portion}): ${f.kcal} kcal, Protein ${f.protein}g, Carbs ${f.carbs}g, Fat ${f.fat}g${f.keywords ? ` [cues: ${f.keywords}]` : ''}`
+    ).join('\n')
+    out += `
 
 **USER'S SAVED MEALS & CAPTURED NUTRITION LABELS (HIGHEST PRIORITY):**
 If the photo matches ANY saved item below (by packaging, brand, product name, dish appearance, or cues), do NOT guess calories from scratch — derive them **directly by scaling that saved nutrition label to the portion actually visible in the photo**:
@@ -124,6 +125,20 @@ If the photo matches ANY saved item below (by packaging, brand, product name, di
 3. Write the estimated portion and ratio clearly in \`portion\` (e.g., \`"~50g estimated (0.5× of Per 100g)"\`) and mention \`"Derived from saved nutrition label: <name>"\` in \`summary\`.
 Saved library:
 ${lines}`
+  }
+
+  const note = userNote?.trim()
+  if (note) {
+    out += `
+
+**USER CORRECTION & COOKING DETAILS (MANDATORY OVERRIDE):**
+The user inspected the photo and specified: "${note}".
+You MUST strictly follow these corrections:
+- If the user corrects the food name/ingredients, identify it as that exact food instead of your previous guess.
+- If the user says "no oil", "zero oil", "air-fried", "boiled", or "light oil", adjust fat and calories accordingly (0 oil calories if no oil added).
+- If the user specifies exact weight/quantity (e.g. "200g", "1 cup", "2 pieces"), calculate nutrition for that exact quantity.`
+  }
+  return out
 }
 
 export async function analyzeFoodPhoto(
@@ -131,11 +146,12 @@ export async function analyzeFoodPhoto(
   mime: string,
   provider: 'gemini' | 'openai',
   apiKey: string,
-  savedFoods?: SavedFood[]
+  savedFoods?: SavedFood[],
+  userNote?: string
 ): Promise<FoodAnalysis> {
   const key = apiKey.replace(/\s+/g, '')
   if (!key) throw new Error('Please add your free Gemini API key first')
-  const prompt = buildNutritionPrompt(savedFoods)
+  const prompt = buildNutritionPrompt(savedFoods, userNote)
 
   // 1. Try same-origin /api/vision proxy first (avoids iOS Safari CORS / "Load failed" issues on Vercel & local server)
   try {

@@ -50,6 +50,8 @@ export function CalorieTracker() {
   const [provInput, setProvInput] = useState<'gemini' | 'openai'>(visionProvider)
   const [saveScanAsMeal, setSaveScanAsMeal] = useState(false)
   const [saveScanName, setSaveScanName] = useState('')
+  const [correctionNote, setCorrectionNote] = useState('')
+  const [editingItemId, setEditingItemId] = useState<string | null>(null)
 
   // Save Meal & Capture Nutrition Label state
   const labelCameraRef = useRef<HTMLInputElement>(null)
@@ -98,15 +100,16 @@ export function CalorieTracker() {
     }
   }
 
-  const runAnalysis = async (img: { base64: string; mime: string }, prov: 'gemini' | 'openai', key: string) => {
+  const runAnalysis = async (img: { base64: string; mime: string }, prov: 'gemini' | 'openai', key: string, note?: string) => {
     setScanning(true)
     setScanErr('')
     setItems([])
     setSummary('')
     setSaveScanAsMeal(false)
     setSaveScanName('')
+    setEditingItemId(null)
     try {
-      const res = await analyzeFoodPhoto(img.base64, img.mime, prov, key, savedFoods)
+      const res = await analyzeFoodPhoto(img.base64, img.mime, prov, key, savedFoods, note)
       setSummary(res.summary)
       setItems(res.items)
       setSaveScanName(res.items.length === 1 ? res.items[0].name : res.items.map(x => x.name).join(' + '))
@@ -124,6 +127,7 @@ export function CalorieTracker() {
     try {
       const img = await compressFoodImage(file)
       setSnapImg(img)
+      setCorrectionNote('')
       setKeyInput(visionKey)
       setProvInput(visionProvider)
       setSnapOpen(true)
@@ -200,6 +204,8 @@ export function CalorieTracker() {
 
   const toggleKeep = (id: string) => setItems(xs => xs.map(x => x.id === id ? { ...x, keep: !x.keep } : x))
   const setQty = (id: string, qty: number) => setItems(xs => xs.map(x => x.id === id ? { ...x, qty } : x))
+  const patchItem = (id: string, patch: Partial<DetectedFood>) =>
+    setItems(xs => xs.map(x => x.id === id ? { ...x, ...patch } : x))
 
   const selectedItems = items.filter(x => x.keep)
   const snapTotalKcal = selectedItems.reduce((s, x) => s + Math.round(x.kcal * x.qty), 0)
@@ -771,6 +777,50 @@ export function CalorieTracker() {
                 )}
               </div>
 
+              <div className="sync-box" style={{ padding: 10 }}>
+                <div className="small muted" style={{ fontWeight: 700, marginBottom: 6 }}>
+                  Wrong food or cooking style? Correct &amp; re-scan:
+                </div>
+                <div className="row wrap" style={{ gap: 6, marginBottom: 8 }}>
+                  {['No oil added', 'Air-fried / grilled', 'Homemade (light oil)', 'Restaurant / extra oil'].map(chip => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="chip mini"
+                      onClick={() => {
+                        const next = correctionNote.trim() ? `${correctionNote.trim()}, ${chip.toLowerCase()}` : chip
+                        setCorrectionNote(next)
+                        if (snapImg && visionKey.trim()) void runAnalysis(snapImg, visionProvider, visionKey, next)
+                      }}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    value={correctionNote}
+                    onChange={e => setCorrectionNote(e.target.value)}
+                    placeholder="e.g. Paneer bhurji not egg, no oil added, 150g..."
+                    style={{ flex: 1, minWidth: 0, padding: '6px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 12 }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && correctionNote.trim() && snapImg && visionKey.trim()) {
+                        e.preventDefault()
+                        void runAnalysis(snapImg, visionProvider, visionKey, correctionNote)
+                      }
+                    }}
+                  />
+                  <Btn
+                    size="sm"
+                    icon="refresh"
+                    disabled={!correctionNote.trim() || !snapImg || !visionKey.trim()}
+                    onClick={() => snapImg && void runAnalysis(snapImg, visionProvider, visionKey, correctionNote)}
+                  >
+                    Re-scan
+                  </Btn>
+                </div>
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {items.map(it => (
                   <div
@@ -803,6 +853,12 @@ export function CalorieTracker() {
                         </div>
                       </div>
                       <IconBtn
+                        icon={editingItemId === it.id ? 'check' : 'edit'}
+                        kind="standard"
+                        title="Edit food name or macros"
+                        onClick={() => setEditingItemId(cur => cur === it.id ? null : it.id)}
+                      />
+                      <IconBtn
                         icon="bookmark_add"
                         kind="standard"
                         title="Save this food & nutrition to My Saved Meals"
@@ -816,6 +872,30 @@ export function CalorieTracker() {
                         })}
                       />
                     </div>
+
+                    {editingItemId === it.id && (
+                      <div className="form" style={{ gap: 8, paddingTop: 6, borderTop: '1px solid var(--outline-variant)' }}>
+                        <div className="row two" style={{ gap: 6 }}>
+                          <Field label="Food name">
+                            <input value={it.name} onChange={e => patchItem(it.id, { name: e.target.value })} />
+                          </Field>
+                          <Field label="Calories (1×)">
+                            <input type="number" min={0} value={it.kcal} onChange={e => patchItem(it.id, { kcal: Math.max(0, Number(e.target.value) || 0) })} />
+                          </Field>
+                        </div>
+                        <div className="row three" style={{ gap: 6 }}>
+                          <Field label="Protein (g)">
+                            <input type="number" min={0} value={it.protein} onChange={e => patchItem(it.id, { protein: Math.max(0, Number(e.target.value) || 0) })} />
+                          </Field>
+                          <Field label="Carbs (g)">
+                            <input type="number" min={0} value={it.carbs} onChange={e => patchItem(it.id, { carbs: Math.max(0, Number(e.target.value) || 0) })} />
+                          </Field>
+                          <Field label="Fat (g)">
+                            <input type="number" min={0} value={it.fat} onChange={e => patchItem(it.id, { fat: Math.max(0, Number(e.target.value) || 0) })} />
+                          </Field>
+                        </div>
+                      </div>
+                    )}
 
                     {it.keep && (
                       <div className="row wrap" style={{ gap: 6, paddingLeft: 42 }}>
