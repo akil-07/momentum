@@ -33,11 +33,11 @@ export default async function handler(req, res) {
       return res.status(200).json({ text: data.choices?.[0]?.message?.content || '' })
     }
 
-    // Gemini: disable thinkingBudget on 2.5 models for ~1-2s responses, and fail fast on stalls
+    // Gemini: keep per-model timeout <= 4.5s so total execution stays under Vercel's 10s Hobby limit
     const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
     let lastStatus = 500
     let lastError = 'Gemini request failed'
-    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']) {
+    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
       const genCfg = {
         temperature: 0,
@@ -48,7 +48,7 @@ export default async function handler(req, res) {
         const r = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(4500),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }, ...imgs.map(im => ({ inline_data: { mime_type: im.mime, data: im.base64 } }))] }],
             generationConfig: genCfg,

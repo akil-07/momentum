@@ -17,8 +17,8 @@ export interface FoodAnalysis {
   summary: string
 }
 
-/** Resize & compress an image file to a lightweight JPEG base64 string (max 1280px for crisp label text) */
-export function compressFoodImage(file: File, maxDim = 1280): Promise<{ base64: string; mime: string; dataUrl: string }> {
+/** Resize & compress an image file to a lightweight JPEG base64 string (max 960px for fast mobile upload & crisp labels) */
+export function compressFoodImage(file: File, maxDim = 960): Promise<{ base64: string; mime: string; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     const url = URL.createObjectURL(file)
@@ -36,7 +36,7 @@ export function compressFoodImage(file: File, maxDim = 1280): Promise<{ base64: 
       const ctx = canvas.getContext('2d')
       if (!ctx) return reject(new Error('Canvas not supported'))
       ctx.drawImage(img, 0, 0, width, height)
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.78)
       const base64 = dataUrl.split(',')[1]
       resolve({ base64, mime: 'image/jpeg', dataUrl })
     }
@@ -252,21 +252,30 @@ export async function analyzeFoodPhotos(
       responseMimeType: 'application/json',
       ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     }
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              ...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.base64 } })),
-            ],
-          },
-        ],
-        generationConfig: genCfg,
-      }),
-    })
+    let res: Response
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                ...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.base64 } })),
+              ],
+            },
+          ],
+          generationConfig: genCfg,
+        }),
+      })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      lastError = msg.includes('Load failed') || msg.includes('Failed to fetch')
+        ? 'Network connection dropped while analyzing photo. Please tap Retry.'
+        : msg
+      continue
+    }
     if (res.ok) {
       const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text || ''

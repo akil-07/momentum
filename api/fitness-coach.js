@@ -34,7 +34,7 @@ export default async function handler(req, res) {
     const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
     let lastStatus = 500
     let lastError = 'Gemini request failed'
-    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']) {
+    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
       const genCfg = {
         temperature: 0.4,
@@ -45,7 +45,7 @@ export default async function handler(req, res) {
         const r = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(4500),
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
             contents,

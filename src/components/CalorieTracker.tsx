@@ -722,7 +722,16 @@ export function CalorieTracker() {
 
           {(!visionKey || scanErr) && !scanning && (
             <div className="sync-box" style={{ padding: 14 }}>
-              {scanErr && <p className="small err" style={{ marginTop: 0 }}>{scanErr}</p>}
+              {scanErr && (
+                <div className="row wrap" style={{ gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                  <p className="small err" style={{ margin: 0, flex: 1 }}>{scanErr}</p>
+                  {visionKey.trim() && snapImgs.length > 0 && (
+                    <Btn size="sm" icon="refresh" onClick={() => void runAnalysis(snapImgs, visionProvider, visionKey, correctionNote)}>
+                      Retry
+                    </Btn>
+                  )}
+                </div>
+              )}
               <p className="small muted" style={{ marginTop: 0 }}>
                 To analyze food photos automatically, connect a free <b>Google Gemini</b> API key (from{' '}
                 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>
