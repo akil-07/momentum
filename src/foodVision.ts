@@ -201,7 +201,10 @@ export async function analyzeFoodPhotos(
     if (ct.includes('application/json')) {
       const pData = await proxyRes.json() as { text?: string; error?: string }
       if (proxyRes.ok && pData.text) return parseResult(pData.text)
-      if (!proxyRes.ok && pData.error && proxyRes.status !== 404) throw new Error(pData.error)
+      // Fall through to direct browser fetch on 404/502/503/504 (timeouts / overloaded proxy)
+      if (!proxyRes.ok && pData.error && ![404, 502, 503, 504].includes(proxyRes.status)) {
+        throw new Error(pData.error)
+      }
     }
   } catch (e) {
     // Only rethrow real API errors returned from the proxy; network/404 falls through to direct fetch
@@ -257,6 +260,7 @@ export async function analyzeFoodPhotos(
       res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(25000),
         body: JSON.stringify({
           contents: [
             {
