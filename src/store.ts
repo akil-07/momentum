@@ -56,6 +56,13 @@ export interface MealEntry {
   protein?: number; carbs?: number; fat?: number
   at: number; u: number; del?: boolean
 }
+export interface WorkoutInfo {
+  name: string
+  durationMin?: number
+  kcal?: number
+  distanceKm?: number
+  at: number
+}
 export interface Day {
   date: string; tasks: Task[]; del: Record<string, number>
   goals: Record<string, number>; goalsU: Record<string, number>; goalsHit: string[]
@@ -69,6 +76,7 @@ export interface Day {
   /** logged meals/calories for this day (keyed by entry id, merged by u) */ calories?: Record<string, MealEntry>
   steps?: number; stepsU?: number
   activeKcal?: number; activeKcalU?: number
+  latestWorkout?: WorkoutInfo; latestWorkoutU?: number
   weightKg?: number; weightU?: number
   combo: number; maxCombo: number; lastDoneAt?: number
   /** derived */ xp: number; focusMin: number
@@ -517,6 +525,8 @@ function mergeDay(a?: Day, b?: Day): Day {
     stepsU: Math.max(a.stepsU || 0, b.stepsU || 0),
     activeKcal: (b.activeKcalU || 0) > (a.activeKcalU || 0) ? b.activeKcal : a.activeKcal,
     activeKcalU: Math.max(a.activeKcalU || 0, b.activeKcalU || 0),
+    latestWorkout: (b.latestWorkoutU || 0) > (a.latestWorkoutU || 0) ? b.latestWorkout : a.latestWorkout,
+    latestWorkoutU: Math.max(a.latestWorkoutU || 0, b.latestWorkoutU || 0),
     weightKg: (b.weightU || 0) > (a.weightU || 0) ? b.weightKg : a.weightKg,
     weightU: Math.max(a.weightU || 0, b.weightU || 0),
     combo: later.combo, lastDoneAt: later.lastDoneAt, maxCombo: Math.max(a.maxCombo, b.maxCombo),
@@ -1377,6 +1387,20 @@ export function setSteps(steps: number, activeKcal?: number) {
     stepsU: now,
     ...(activeKcal !== undefined ? { activeKcal: Math.max(0, Math.round(activeKcal)), activeKcalU: now } : {}),
   }))
+}
+
+export function setLatestWorkout(w: { name: string; durationMin?: number; kcal?: number; distanceKm?: number; at?: number }) {
+  ensureToday()
+  const now = Date.now()
+  const entry: WorkoutInfo = {
+    name: w.name.trim() || 'Workout',
+    ...(w.durationMin && w.durationMin > 0 ? { durationMin: Math.round(w.durationMin) } : {}),
+    ...(w.kcal && w.kcal > 0 ? { kcal: Math.round(w.kcal) } : {}),
+    ...(w.distanceKm && w.distanceKm > 0 ? { distanceKm: Math.round(w.distanceKm * 100) / 100 } : {}),
+    at: w.at || now,
+  }
+  patchDay(d => ({ ...d, latestWorkout: entry, latestWorkoutU: now }))
+  emit({ type: 'toast', text: `Workout logged: ${entry.name}`, icon: 'fitness_center' })
 }
 
 export function setWeight(weightKg: number, date = dateKey()) {

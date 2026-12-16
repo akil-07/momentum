@@ -1,5 +1,32 @@
 const DEFAULT_FB_URL = 'https://momentum-cf6fa-default-rtdb.asia-southeast1.firebasedatabase.app'
 
+function parseNum(v) {
+  if (v === undefined || v === null || v === '') return null
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/)
+  return m ? Number(m[0]) : null
+}
+
+function parseMinutes(v) {
+  if (v === undefined || v === null || v === '') return null
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0, Math.round(v)) : null
+  const s = String(v).trim()
+  // Handle HH:MM:SS or MM:SS
+  const colon = s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/)
+  if (colon) {
+    if (colon[3] !== undefined) return Math.round(Number(colon[1]) * 60 + Number(colon[2]) + Number(colon[3]) / 60)
+    return Math.round(Number(colon[1]) + Number(colon[2]) / 60)
+  }
+  let mins = 0
+  const hr = s.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)/i)
+  const mn = s.match(/(\d+(?:\.\d+)?)\s*(?:m|min|mins|minute|minutes)/i)
+  if (hr) mins += Number(hr[1]) * 60
+  if (mn) mins += Number(mn[1])
+  if (hr || mn) return Math.round(mins)
+  const n = parseNum(s)
+  return n !== null ? Math.max(0, Math.round(n)) : null
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST' && req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -25,6 +52,15 @@ export default async function handler(req, res) {
     if ((stepsVal !== null && Number.isNaN(stepsVal)) || (kcalVal !== null && Number.isNaN(kcalVal))) {
       return res.status(400).json({ error: 'Invalid steps or activeKcal' })
     }
+
+    const wNameRaw = b.workoutName ?? b.workout ?? b.workoutType
+    const wName = wNameRaw !== undefined && wNameRaw !== null ? String(wNameRaw).trim() : ''
+    const wDur = parseMinutes(b.workoutMinutes ?? b.workoutDuration ?? b.durationMin ?? b.duration)
+    const wKcalRaw = parseNum(b.workoutKcal ?? b.workoutCalories)
+    const wKcal = wKcalRaw !== null ? Math.max(0, Math.round(wKcalRaw)) : null
+    const wDistRaw = parseNum(b.workoutDistance ?? b.distanceKm)
+    const wDist = wDistRaw !== null ? Math.max(0, Math.round(wDistRaw * 100) / 100) : null
+    const wAt = b.workoutAt ? (Date.parse(String(b.workoutAt)) || Date.now()) : null
 
     const getRes = await fetch(endpoint)
     if (!getRes.ok) return res.status(getRes.status).json({ error: 'Firebase read failed' })
@@ -55,6 +91,16 @@ export default async function handler(req, res) {
       doc.days[dayKey].activeKcal = kcalVal
       doc.days[dayKey].activeKcalU = nowMs
     }
+    if (wName || wDur !== null || wKcal !== null || wDist !== null) {
+      doc.days[dayKey].latestWorkout = {
+        name: wName || 'Apple Watch Workout',
+        ...(wDur !== null && wDur > 0 ? { durationMin: wDur } : {}),
+        ...(wKcal !== null && wKcal > 0 ? { kcal: wKcal } : {}),
+        ...(wDist !== null && wDist > 0 ? { distanceKm: wDist } : {}),
+        at: wAt || nowMs,
+      }
+      doc.days[dayKey].latestWorkoutU = nowMs
+    }
 
     const nextRev = (Number(cur?.rev) || 0) + 1
     const putRes = await fetch(endpoint, {
@@ -69,6 +115,7 @@ export default async function handler(req, res) {
       date: dayKey,
       steps: doc.days[dayKey].steps,
       activeKcal: doc.days[dayKey].activeKcal,
+      latestWorkout: doc.days[dayKey].latestWorkout || null,
       rev: nextRev,
     })
   } catch (err) {

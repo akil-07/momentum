@@ -597,6 +597,54 @@ export function CalorieTracker() {
           color={steps >= stepsTarget ? 'var(--tertiary)' : 'var(--secondary)'}
         />
 
+        {d?.latestWorkout ? (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '8px 10px',
+              borderRadius: 10,
+              background: 'var(--surface-container-high)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: 12,
+            }}
+          >
+            <Icon n="fitness_center" style={{ fontSize: 16, color: 'var(--primary)' }} />
+            <div className="grow" style={{ minWidth: 0 }}>
+              <span className="muted">Latest Watch workout: </span>
+              <b>{d.latestWorkout.name}</b>
+              <span className="muted">
+                {[
+                  d.latestWorkout.durationMin ? `${d.latestWorkout.durationMin} min` : '',
+                  d.latestWorkout.kcal ? `${d.latestWorkout.kcal} kcal` : '',
+                  d.latestWorkout.distanceKm ? `${d.latestWorkout.distanceKm} km` : '',
+                ].filter(Boolean).length > 0
+                  ? ' · ' + [
+                      d.latestWorkout.durationMin ? `${d.latestWorkout.durationMin} min` : '',
+                      d.latestWorkout.kcal ? `${d.latestWorkout.kcal} kcal` : '',
+                      d.latestWorkout.distanceKm ? `${d.latestWorkout.distanceKm} km` : '',
+                    ].filter(Boolean).join(' · ')
+                  : ''}
+              </span>
+            </div>
+            <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+              {new Date(d.latestWorkout.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+            </span>
+          </div>
+        ) : (
+          <div className="small muted" style={{ marginTop: 8, fontSize: 11 }}>
+            <Icon n="fitness_center" style={{ fontSize: 13, verticalAlign: '-2px' }} /> No Apple Watch workout synced today ·{' '}
+            <button
+              type="button"
+              onClick={() => setWatchOpen(true)}
+              style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', padding: 0, font: 'inherit', textDecoration: 'underline' }}
+            >
+              Setup workout sync
+            </button>
+          </div>
+        )}
+
         <AnimatePresence>
           {editingSteps && (
             <motion.div
@@ -648,11 +696,16 @@ export function CalorieTracker() {
               </div>
 
               <div className="sync-box" style={{ padding: 12 }}>
-                <div className="field-label" style={{ marginTop: 0 }}>2. Create this 3-action Shortcut on iPhone</div>
+                <div className="field-label" style={{ marginTop: 0 }}>2. Create this Shortcut on iPhone</div>
                 <ol className="small" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
                   <li>Open <b>Shortcuts</b> app → tap <b>+</b> → add <b>Find Health Samples</b>: Type = <b>Steps</b>, Start Date = <b>is today</b>.</li>
                   <li>Add <b>Calculate Statistics</b> (<b>Sum</b> of Health Samples). <i>(Optional: repeat for <b>Active Energy</b>).</i></li>
-                  <li>Add <b>Get Contents of URL</b> → paste the URL above, Method = <b>POST</b>, Request Body = <b>JSON</b>, add field <code>steps</code> (Number) = <i>Sum</i> (and optional <code>activeKcal</code>).</li>
+                  <li><b>For Latest Workout:</b> Add <b>Find Workouts</b> → Sort by <b>Start Date</b> (Latest First), Limit <b>1</b>.</li>
+                  <li>Add <b>Get Contents of URL</b> → paste the URL above, Method = <b>POST</b>, Request Body = <b>JSON</b>, add fields:
+                    <div style={{ marginTop: 4, fontFamily: 'var(--mono)', fontSize: 11 }}>
+                      <code>steps</code>, <code>activeKcal</code>, <code>workoutName</code> (Workout → Type), <code>workoutMinutes</code> (Duration), <code>workoutKcal</code> (Calories)
+                    </div>
+                  </li>
                 </ol>
               </div>
 

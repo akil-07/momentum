@@ -99,7 +99,7 @@ USER'S LIVE STATE RIGHT NOW:
 - Weekly goal: Lose ${st.weeklyLossKg || 0.5} kg/week
 - Daily Calorie Budget: ${calTarget} kcal | Eaten so far: ${eatenKcal} kcal | Remaining: ${remainingKcal} kcal
 - Macros eaten today: Protein ${totalP}g / ${pTarget}g target | Carbs ${totalC}g | Fat ${totalF}g
-- Movement today: ${steps.toLocaleString()} / ${stepsTarget.toLocaleString()} steps | Active Burn: ${activeKcal} kcal
+- Movement today: ${steps.toLocaleString()} / ${stepsTarget.toLocaleString()} steps | Active Burn: ${activeKcal} kcal${d?.latestWorkout ? ` | Latest Workout: ${d.latestWorkout.name}${d.latestWorkout.durationMin ? ` (${d.latestWorkout.durationMin} min` : ''}${d.latestWorkout.kcal ? `, ${d.latestWorkout.kcal} kcal` : ''}${d.latestWorkout.durationMin ? ')' : ''}` : ''}
 - Meals already eaten today (${sortedMeals.length} entries):
 ${mealList}
 - User's saved meals library:
