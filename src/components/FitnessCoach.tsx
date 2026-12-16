@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, setSettings, useStore } from '../store'
-import { Btn, Chips, Field, spring } from './common'
+import { generateDailyVerdict } from '../dailyVerdict'
+import { Btn, Chips, Field, Switch, spring } from './common'
 import { Icon } from './fx'
 import { motion } from 'motion/react'
 
@@ -59,6 +60,26 @@ export function FitnessCoach() {
   const [turns, setTurns] = useState<ChatTurn[]>([])
   const [keyInput, setKeyInput] = useState(visionKey)
   const [provInput, setProvInput] = useState<'gemini' | 'openai'>(visionProvider)
+  const [verdictBusy, setVerdictBusy] = useState(false)
+  const [verdictErr, setVerdictErr] = useState('')
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  )
+
+  const dailyVerdictEnabled = st.dailyVerdictEnabled !== false
+  const dv = d?.dailyVerdict
+
+  const runVerdictNow = async () => {
+    setVerdictBusy(true)
+    setVerdictErr('')
+    try {
+      await generateDailyVerdict()
+    } catch (e) {
+      setVerdictErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setVerdictBusy(false)
+    }
+  }
 
   const meals = liveMeals(d)
   const eatenKcal = dayCalories(d)
@@ -193,7 +214,86 @@ Return ONLY valid JSON matching this exact schema:
   }
 
   return (
-    <section className="card" aria-label="Craving and Diet Trainer">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <section className="card" aria-label="10 PM Daily Verdict">
+        <div className="card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <h2 className="title"><Icon n="nights_stay" fill /> 10:00 PM Daily Verdict</h2>
+          <Btn
+            size="sm"
+            kind="tonal"
+            icon="auto_awesome"
+            disabled={verdictBusy || !visionKey}
+            onClick={() => void runVerdictNow()}
+          >
+            {verdictBusy ? 'Evaluating…' : dv ? 'Refresh Verdict' : 'Get Verdict Now'}
+          </Btn>
+        </div>
+
+        <div style={{ marginTop: 8 }}>
+          <Switch
+            on={dailyVerdictEnabled}
+            label="Auto-generate full-day verdict at 10:00 PM daily"
+            onChange={v => setSettings({ dailyVerdictEnabled: v })}
+          />
+          {typeof Notification !== 'undefined' && notifPerm === 'default' && (
+            <div style={{ marginTop: 6 }}>
+              <Btn
+                size="sm"
+                kind="outlined"
+                icon="notifications"
+                onClick={async () => {
+                  const p = await Notification.requestPermission()
+                  setNotifPerm(p)
+                }}
+              >
+                Enable 10 PM notification
+              </Btn>
+            </div>
+          )}
+        </div>
+
+        {verdictErr && <div className="small err" style={{ marginTop: 8 }}>{verdictErr}</div>}
+
+        {dv ? (
+          <div className="sync-box" style={{ padding: 12, marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                  background: verdictStyle(dv.verdict).bg,
+                  color: verdictStyle(dv.verdict).fg,
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
+              >
+                <Icon n={verdictStyle(dv.verdict).icon} style={{ fontSize: 14 }} /> {dv.score}/10
+              </span>
+              <b style={{ fontSize: 14 }}>{dv.headline}</b>
+              <span className="small muted" style={{ marginLeft: 'auto' }}>
+                {new Date(dv.generatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
+              </span>
+            </div>
+            <div className="small" style={{ lineHeight: 1.5 }}>{dv.summary}</div>
+            {dv.tip && (
+              <div className="small" style={{ padding: '7px 10px', borderRadius: 10, background: 'var(--surface-container-high)' }}>
+                <b>Tip:</b> {dv.tip}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="small muted" style={{ margin: '8px 0 0' }}>
+            {dailyVerdictEnabled
+              ? 'Scheduled for 10:00 PM tonight (or tap "Get Verdict Now" anytime to review your full day).'
+              : 'Auto-verdict is paused. Turn it on above or tap "Get Verdict Now" manually.'}
+          </p>
+        )}
+      </section>
+
+      <section className="card" aria-label="Craving and Diet Trainer">
       <div className="card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
         <h2 className="title"><Icon n="psychology" fill /> Craving &amp; Diet Trainer</h2>
         <span className="small muted">
@@ -348,6 +448,7 @@ Return ONLY valid JSON matching this exact schema:
           </form>
         </>
       )}
-    </section>
+      </section>
+    </div>
   )
 }

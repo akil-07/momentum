@@ -56,6 +56,19 @@ export interface MealEntry {
   protein?: number; carbs?: number; fat?: number
   at: number; u: number; del?: boolean
 }
+export interface DailyVerdict {
+  verdict: 'good' | 'caution' | 'warn'
+  headline: string
+  summary: string
+  tip?: string
+  score: number
+  generatedAt: number
+  eatenKcal: number
+  targetKcal: number
+  proteinG: number
+  steps: number
+  activeKcal: number
+}
 export interface Day {
   date: string; tasks: Task[]; del: Record<string, number>
   goals: Record<string, number>; goalsU: Record<string, number>; goalsHit: string[]
@@ -70,6 +83,7 @@ export interface Day {
   steps?: number; stepsU?: number
   activeKcal?: number; activeKcalU?: number
   weightKg?: number; weightU?: number
+  dailyVerdict?: DailyVerdict
   combo: number; maxCombo: number; lastDoneAt?: number
   /** derived */ xp: number; focusMin: number
 }
@@ -79,6 +93,7 @@ export interface Settings {
   heightCm?: number; age?: number; sex?: 'male' | 'female'; activityLevel?: 'sedentary' | 'light' | 'moderate' | 'active'; goalWeightKg?: number; weeklyLossKg?: number
   visionProvider?: 'gemini' | 'openai'; visionKey?: string
   friends?: string[]; shareWithFriends?: boolean; friendCode?: string
+  dailyVerdictEnabled?: boolean
   coachAutoAdd?: boolean; pomoWork?: number; pomoBreak?: number; pomoLong?: number; disciplineBar?: number
   /** 0 standard · 0.5 medium · 1 high */
   contrast?: 0 | 0.5 | 1; amoled?: boolean; preset?: string; tierTheme?: boolean
@@ -519,6 +534,7 @@ function mergeDay(a?: Day, b?: Day): Day {
     activeKcalU: Math.max(a.activeKcalU || 0, b.activeKcalU || 0),
     weightKg: (b.weightU || 0) > (a.weightU || 0) ? b.weightKg : a.weightKg,
     weightU: Math.max(a.weightU || 0, b.weightU || 0),
+    dailyVerdict: (b.dailyVerdict?.generatedAt || 0) > (a.dailyVerdict?.generatedAt || 0) ? b.dailyVerdict : a.dailyVerdict,
     combo: later.combo, lastDoneAt: later.lastDoneAt, maxCombo: Math.max(a.maxCombo, b.maxCombo),
   }
 }
@@ -1384,6 +1400,10 @@ export function setWeight(weightKg: number, date = dateKey()) {
   const val = Math.round(Math.max(20, Math.min(350, weightKg)) * 10) / 10
   patchDayKey(date, d => ({ ...d, weightKg: val, weightU: now }))
   emit({ type: 'toast', text: `Weight logged: ${val} kg`, icon: 'monitor_weight' })
+}
+
+export function setDailyVerdict(v: DailyVerdict, date = dateKey()) {
+  patchDayKey(date, d => ({ ...d, dailyVerdict: v }))
 }
 
 export function latestWeight(s: State = state): { kg: number; date: string } | null {

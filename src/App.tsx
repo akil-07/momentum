@@ -13,6 +13,7 @@ import { StorageBanner } from './components/ErrorBoundary'
 import { useAuth } from './firebase'
 import { lookupFriendByCode, publishMyProfile } from './friends'
 import { sfx } from './sound'
+import { generateDailyVerdict } from './dailyVerdict'
 import { onAfterSync, syncForUser, useSync } from './sync'
 
 type Tab = 'fitness' | 'body' | 'trainer' | 'friends'
@@ -46,6 +47,36 @@ export default function App() {
 
   useEffect(() => {
     onAfterSync(() => { void publishMyProfile() })
+  }, [])
+
+  // Auto-generate the 10:00 PM Full-Day Verdict when hour >= 22
+  useEffect(() => {
+    let triedDate = ''
+    let running = false
+    const check = () => {
+      if (running) return
+      const now = new Date()
+      if (now.getHours() < 22) return
+      const s = getState()
+      const k = dateKey(now)
+      if (s.settings.dailyVerdictEnabled === false) return
+      if (!s.settings.visionKey?.trim()) return
+      if (s.days[k]?.dailyVerdict || triedDate === k) return
+      triedDate = k
+      running = true
+      void generateDailyVerdict()
+        .then(v => {
+          toast(`10 PM Verdict (${v.score}/10): ${v.headline}`, 'nights_stay')
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try { new Notification(`10 PM Daily Verdict · ${v.score}/10`, { body: `${v.headline} — ${v.summary}` }) } catch { /* ignore */ }
+          }
+        })
+        .catch(() => { /* ignore silent auto-run errors */ })
+        .finally(() => { running = false })
+    }
+    check()
+    const id = setInterval(check, 60000)
+    return () => clearInterval(id)
   }, [])
 
   useEffect(() => {
