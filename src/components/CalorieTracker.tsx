@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { addMeal, dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
+import { addMeal, dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setLatestWorkout, setSettings, setSteps, toast, useStore } from '../store'
 import { getSyncCfg, isFirebaseUrl } from '../sync'
 import { analyzeFoodPhoto, analyzeFoodPhotos, compressFoodImage, makeMealThumb, type DetectedFood } from '../foodVision'
 import { Btn, Chips, Field, IconBtn, Sheet, spring } from './common'
@@ -25,6 +25,10 @@ export function CalorieTracker() {
   const [watchOpen, setWatchOpen] = useState(false)
   const [editingSteps, setEditingSteps] = useState(false)
   const [stepsInput, setStepsInput] = useState('')
+  const [editingWorkout, setEditingWorkout] = useState(false)
+  const [wNameInput, setWNameInput] = useState('')
+  const [wMinInput, setWMinInput] = useState('')
+  const [wKcalInput, setWKcalInput] = useState('')
   const [adding, setAdding] = useState(false)
   const [editingTarget, setEditingTarget] = useState(false)
   const [showList, setShowList] = useState(false)
@@ -612,7 +616,7 @@ export function CalorieTracker() {
           >
             <Icon n="fitness_center" style={{ fontSize: 16, color: 'var(--primary)' }} />
             <div className="grow" style={{ minWidth: 0 }}>
-              <span className="muted">Latest Watch workout: </span>
+              <span className="muted">Latest workout: </span>
               <b>{d.latestWorkout.name}</b>
               <span className="muted">
                 {[
@@ -631,19 +635,87 @@ export function CalorieTracker() {
             <span className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
               {new Date(d.latestWorkout.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
             </span>
+            <IconBtn
+              icon="edit"
+              title="Edit latest workout"
+              onClick={() => {
+                setWNameInput(d.latestWorkout?.name || '')
+                setWMinInput(d.latestWorkout?.durationMin ? String(d.latestWorkout.durationMin) : '')
+                setWKcalInput(d.latestWorkout?.kcal ? String(d.latestWorkout.kcal) : '')
+                setEditingWorkout(v => !v)
+              }}
+            />
           </div>
         ) : (
           <div className="small muted" style={{ marginTop: 8, fontSize: 11 }}>
-            <Icon n="fitness_center" style={{ fontSize: 13, verticalAlign: '-2px' }} /> No Apple Watch workout synced today ·{' '}
+            <Icon n="fitness_center" style={{ fontSize: 13, verticalAlign: '-2px' }} /> No workout logged today ·{' '}
+            <button
+              type="button"
+              onClick={() => setEditingWorkout(v => !v)}
+              style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', padding: 0, font: 'inherit', textDecoration: 'underline' }}
+            >
+              Log workout
+            </button>
+            {' · '}
             <button
               type="button"
               onClick={() => setWatchOpen(true)}
               style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', padding: 0, font: 'inherit', textDecoration: 'underline' }}
             >
-              Setup workout sync
+              Watch setup
             </button>
           </div>
         )}
+
+        <AnimatePresence>
+          {editingWorkout && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={spring}
+              style={{ overflow: 'hidden', marginTop: 8 }}
+            >
+              <div className="row wrap" style={{ gap: 6 }}>
+                <input
+                  value={wNameInput}
+                  onChange={e => setWNameInput(e.target.value)}
+                  placeholder="Workout (e.g. Strength, Walk)"
+                  style={{ flex: 2, minWidth: 120, padding: '6px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 12 }}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={wMinInput}
+                  onChange={e => setWMinInput(e.target.value)}
+                  placeholder="Min"
+                  style={{ width: 64, padding: '6px 8px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 12 }}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={wKcalInput}
+                  onChange={e => setWKcalInput(e.target.value)}
+                  placeholder="kcal"
+                  style={{ width: 64, padding: '6px 8px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 12 }}
+                />
+                <Btn
+                  size="sm"
+                  onClick={() => {
+                    setLatestWorkout({
+                      name: wNameInput || 'Workout',
+                      durationMin: Number(wMinInput) || undefined,
+                      kcal: Number(wKcalInput) || undefined,
+                    })
+                    setEditingWorkout(false)
+                  }}
+                >
+                  Save
+                </Btn>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {editingSteps && (
@@ -699,11 +771,10 @@ export function CalorieTracker() {
                 <div className="field-label" style={{ marginTop: 0 }}>2. Create this Shortcut on iPhone</div>
                 <ol className="small" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
                   <li>Open <b>Shortcuts</b> app → tap <b>+</b> → add <b>Find Health Samples</b>: Type = <b>Steps</b>, Start Date = <b>is today</b>.</li>
-                  <li>Add <b>Calculate Statistics</b> (<b>Sum</b> of Health Samples). <i>(Optional: repeat for <b>Active Energy</b>).</i></li>
-                  <li><b>For Latest Workout:</b> Add <b>Find Workouts</b> → Sort by <b>Start Date</b> (Latest First), Limit <b>1</b>.</li>
+                  <li>Add <b>Calculate Statistics</b> (<b>Sum</b> of Health Samples). <i>(Optional: repeat for <b>Active Energy</b> and <b>Apple Exercise Time</b>).</i></li>
                   <li>Add <b>Get Contents of URL</b> → paste the URL above, Method = <b>POST</b>, Request Body = <b>JSON</b>, add fields:
                     <div style={{ marginTop: 4, fontFamily: 'var(--mono)', fontSize: 11 }}>
-                      <code>steps</code>, <code>activeKcal</code>, <code>workoutName</code> (Workout → Type), <code>workoutMinutes</code> (Duration), <code>workoutKcal</code> (Calories)
+                      <code>steps</code>, <code>activeKcal</code>, <code>workoutName</code> (e.g. <code>Apple Watch Exercise</code>), <code>workoutMinutes</code> (Sum of Apple Exercise Time)
                     </div>
                   </li>
                 </ol>
