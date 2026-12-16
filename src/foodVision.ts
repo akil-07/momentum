@@ -245,7 +245,7 @@ export async function analyzeFoodPhotos(
   // Default: Google Gemini (disable thinkingBudget on 2.5 models for ~1-2s responses)
   const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
   let lastError = 'Gemini API request failed'
-  for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']) {
+  for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash']) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
     const genCfg = {
       temperature: 0,

@@ -381,7 +381,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json(500, {'error': str(e)})
             contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content') or '')}]} for m in msgs]
             last_code, last_err = 500, 'Gemini request failed'
-            for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'):
+            for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
                 gen_cfg = {'temperature': 0.4, 'responseMimeType': 'application/json'}
                 if model.startswith('gemini-2.5-'):
@@ -444,7 +444,7 @@ class Handler(SimpleHTTPRequestHandler):
                 except Exception as e:
                     return self.json(500, {'error': str(e)})
             last_code, last_err = 500, 'Gemini request failed'
-            for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'):
+            for model in ('gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'):
                 url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={urllib.parse.quote(key)}'
                 gen_cfg = {'temperature': 0, 'responseMimeType': 'application/json'}
                 if model.startswith('gemini-2.5-'):
