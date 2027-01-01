@@ -210,33 +210,54 @@ export function FitnessStreakCard() {
               }}
             >
               {/* Hexagonal / octagonal Apple Fitness-style metallic medal */}
-              <div
-                style={{
-                  width: 48,
-                  height: 48,
-                  clipPath: 'polygon(50% 2%, 93% 26%, 93% 74%, 50% 98%, 7% 74%, 7% 26%)',
-                  background: b.earned ? b.color : 'var(--surface-container-highest)',
-                  display: 'grid',
-                  placeItems: 'center',
-                  boxShadow: b.earned ? `0 4px 12px ${b.ring}44` : 'none',
-                  padding: 3,
-                }}
-              >
+              <div style={{ position: 'relative' }}>
                 <div
                   style={{
-                    width: '100%',
-                    height: '100%',
-                    clipPath: 'polygon(50% 4%, 91% 27%, 91% 73%, 50% 96%, 9% 73%, 9% 27%)',
-                    background: b.earned
-                      ? 'linear-gradient(160deg, rgba(14,16,22,0.55) 0%, rgba(14,16,22,0.82) 100%)'
-                      : 'var(--surface-container)',
+                    width: 48,
+                    height: 48,
+                    clipPath: 'polygon(50% 2%, 93% 26%, 93% 74%, 50% 98%, 7% 74%, 7% 26%)',
+                    background: b.earned ? b.color : 'var(--surface-container-highest)',
                     display: 'grid',
                     placeItems: 'center',
-                    color: b.earned ? b.ring : 'var(--on-surface-variant)',
+                    boxShadow: b.earned ? `0 4px 12px ${b.ring}44` : 'none',
+                    padding: 3,
                   }}
                 >
-                  <Icon n={b.icon} fill={b.earned} style={{ fontSize: 20 }} />
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      clipPath: 'polygon(50% 4%, 91% 27%, 91% 73%, 50% 96%, 9% 73%, 9% 27%)',
+                      background: b.earned
+                        ? 'linear-gradient(160deg, rgba(14,16,22,0.55) 0%, rgba(14,16,22,0.82) 100%)'
+                        : 'var(--surface-container)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: b.earned ? b.ring : 'var(--on-surface-variant)',
+                    }}
+                  >
+                    <Icon n={b.icon} fill={b.earned} style={{ fontSize: 20 }} />
+                  </div>
                 </div>
+                {b.count > 0 && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: -4,
+                      right: -6,
+                      padding: '1px 5px',
+                      borderRadius: 999,
+                      background: b.ring,
+                      color: '#0A0D10',
+                      fontSize: 9,
+                      fontWeight: 800,
+                      lineHeight: 1.3,
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                    }}
+                  >
+                    ×{b.count}
+                  </span>
+                )}
               </div>
               <span style={{ fontSize: 10, fontWeight: 700, textAlign: 'center', lineHeight: 1.2 }}>
                 {b.title}
@@ -246,7 +267,7 @@ export function FitnessStreakCard() {
         </div>
         {pickedBadge && (
           <div className="small muted" style={{ marginTop: 8, padding: '6px 10px', borderRadius: 10, background: 'var(--surface-container-high)' }}>
-            <b>{pickedBadge.title}</b> — {pickedBadge.desc} ({pickedBadge.earned ? 'Unlocked!' : 'Locked'})
+            <b>{pickedBadge.title}</b> — {pickedBadge.desc} ({pickedBadge.earned ? `Finished ${pickedBadge.count}×` : 'Locked'})
           </div>
         )}
       </div>
