@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion } from 'motion/react'
 import { computeFitnessProgress, type FitnessBadge } from '../fitnessRank'
 import { useStore } from '../store'
+import { spring } from './common'
 import { Icon } from './fx'
 import { Shape, WavyBar } from './shapes'
 
@@ -13,28 +14,136 @@ function badgeTier(lvl: number) {
   return { grad: 'linear-gradient(135deg, #92E82A 0%, #2EC4B6 100%)', glow: '#92E82A', ring: '#C9F79B', icon: 'shield' }
 }
 
+function Medal3D({ b, size = 54 }: { b: FitnessBadge; size?: number }) {
+  const iconSize = Math.round(size * 0.42)
+  return (
+    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
+      {/* Outer glow aura for earned medals */}
+      {b.earned && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: -3,
+            borderRadius: 999,
+            background: b.color,
+            opacity: 0.24,
+            filter: 'blur(7px)',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
+      {/* Outer beveled 3D octagon/hex rim */}
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          clipPath: 'polygon(50% 1%, 94% 25%, 94% 75%, 50% 99%, 6% 75%, 6% 25%)',
+          background: b.earned
+            ? `conic-gradient(from 210deg, rgba(255,255,255,0.85) 0deg, transparent 70deg, rgba(0,0,0,0.45) 180deg, rgba(255,255,255,0.7) 300deg, transparent 360deg), ${b.color}`
+            : 'var(--surface-container-highest)',
+          backgroundBlendMode: b.earned ? 'overlay, normal' : undefined,
+          padding: Math.max(3, Math.round(size * 0.065)),
+          display: 'grid',
+          placeItems: 'center',
+        }}
+      >
+        {/* Inner recessed brushed-metal core */}
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            clipPath: 'polygon(50% 3%, 92% 26%, 92% 74%, 50% 97%, 8% 74%, 8% 26%)',
+            background: b.earned
+              ? 'radial-gradient(circle at 30% 22%, rgba(255,255,255,0.22) 0%, rgba(18,22,30,0.76) 45%, rgba(8,10,15,0.96) 100%)'
+              : 'var(--surface-container)',
+            display: 'grid',
+            placeItems: 'center',
+            color: b.earned ? b.ring : 'var(--on-surface-variant)',
+            overflow: 'hidden',
+          }}
+        >
+          {/* Specular diagonal shine */}
+          {b.earned && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '-30%',
+                left: '-35%',
+                width: '90%',
+                height: '65%',
+                transform: 'rotate(-28deg)',
+                background: 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 100%)',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+          <div style={{ filter: b.earned ? `drop-shadow(0 2px 6px ${b.ring}99)` : 'none', display: 'grid', placeItems: 'center' }}>
+            <Icon n={b.icon} fill={b.earned} style={{ fontSize: iconSize }} />
+          </div>
+        </div>
+      </div>
+
+      {/* Completion count pill (×N) */}
+      {b.count > 0 && (
+        <span
+          style={{
+            position: 'absolute',
+            top: -4,
+            right: -7,
+            zIndex: 2,
+            padding: '1px 6px',
+            borderRadius: 999,
+            background: b.color,
+            color: '#090B0E',
+            fontSize: 9,
+            fontWeight: 900,
+            lineHeight: 1.35,
+            border: '1.5px solid #0E1015',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.6)',
+          }}
+        >
+          ×{b.count}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function FitnessStreakCard() {
   const state = useStore(s => s)
   const p = computeFitnessProgress(state)
   const pct = p.need > 0 ? p.into / p.need : 0
   const tier = badgeTier(p.lvl)
   const [pickedBadge, setPickedBadge] = useState<FitnessBadge | null>(null)
+  const [filter, setFilter] = useState<'all' | 'earned' | 'locked'>('all')
+
   const earnedCount = p.badges.filter(b => b.earned).length
+  const visibleBadges = p.badges.filter(b =>
+    filter === 'all' ? true : filter === 'earned' ? b.earned : !b.earned
+  )
 
   return (
-    <section className="card" aria-label="Fitness streak and level">
+    <section
+      className="card"
+      aria-label="Fitness streak and level"
+      style={{
+        backgroundImage: `radial-gradient(circle at 12% 14%, ${tier.glow}1C 0%, transparent 52%)`,
+      }}
+    >
       <div className="row" style={{ gap: 14, alignItems: 'center' }}>
         <div
           style={{
             position: 'relative',
-            width: 66,
-            height: 66,
+            width: 68,
+            height: 68,
             display: 'grid',
             placeItems: 'center',
             flexShrink: 0,
           }}
         >
-          {/* Rotating outer energy crest */}
           <motion.div
             animate={{ rotate: 360 }}
             transition={{ repeat: Infinity, duration: 18, ease: 'linear' }}
@@ -43,28 +152,27 @@ export function FitnessStreakCard() {
               inset: 0,
               display: 'grid',
               placeItems: 'center',
-              filter: `drop-shadow(0 0 10px ${tier.glow}88)`,
+              filter: `drop-shadow(0 0 12px ${tier.glow}99)`,
             }}
           >
             <Shape
               shape={p.lvl >= 15 ? 'sunny' : p.lvl >= 10 ? 'burst' : 'cookie9'}
-              size={66}
-              style={{ color: tier.glow, opacity: 0.35 }}
+              size={68}
+              style={{ color: tier.glow, opacity: 0.4 }}
             />
           </motion.div>
 
-          {/* Inner metallic/neon shield */}
           <div
             style={{
               position: 'relative',
               zIndex: 1,
-              width: 48,
-              height: 48,
+              width: 50,
+              height: 50,
               borderRadius: 16,
               transform: 'rotate(45deg)',
               background: tier.grad,
               padding: 2,
-              boxShadow: `0 4px 16px ${tier.glow}55, inset 0 1px 2px rgba(255,255,255,0.6)`,
+              boxShadow: `0 6px 18px ${tier.glow}66, inset 0 1px 2px rgba(255,255,255,0.65)`,
               display: 'grid',
               placeItems: 'center',
             }}
@@ -74,8 +182,8 @@ export function FitnessStreakCard() {
                 width: '100%',
                 height: '100%',
                 borderRadius: 14,
-                background: 'linear-gradient(160deg, rgba(16,18,24,0.88) 0%, rgba(16,18,24,0.62) 100%)',
-                border: `1px solid ${tier.ring}66`,
+                background: 'linear-gradient(160deg, rgba(16,18,24,0.9) 0%, rgba(16,18,24,0.66) 100%)',
+                border: `1px solid ${tier.ring}77`,
                 display: 'grid',
                 placeItems: 'center',
               }}
@@ -94,7 +202,7 @@ export function FitnessStreakCard() {
                 </span>
                 <span
                   style={{
-                    fontSize: 20,
+                    fontSize: 21,
                     fontWeight: 900,
                     background: tier.grad,
                     WebkitBackgroundClip: 'text',
@@ -107,21 +215,20 @@ export function FitnessStreakCard() {
             </div>
           </div>
 
-          {/* Top accent icon */}
           <div
             style={{
               position: 'absolute',
               top: -2,
               right: -2,
               zIndex: 2,
-              width: 20,
-              height: 20,
+              width: 21,
+              height: 21,
               borderRadius: 999,
               background: tier.grad,
               color: '#0A0D10',
               display: 'grid',
               placeItems: 'center',
-              boxShadow: `0 2px 6px ${tier.glow}88`,
+              boxShadow: `0 2px 8px ${tier.glow}99`,
             }}
           >
             <Icon n={tier.icon} fill style={{ fontSize: 12 }} />
@@ -131,11 +238,11 @@ export function FitnessStreakCard() {
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="overline">FITNESS LEVEL &amp; STREAK</div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-            <b style={{ fontSize: 18 }}>Lv. {p.lvl} · {p.title}</b>
+            <b style={{ fontSize: 19 }}>Lv. {p.lvl} · {p.title}</b>
             <span className="small muted">{p.into} / {p.need} XP</span>
           </div>
           <div style={{ marginTop: 6 }}>
-            <WavyBar value={Math.min(1, pct)} height={8} color="var(--primary)" />
+            <WavyBar value={Math.min(1, pct)} height={8} color={tier.glow} />
           </div>
         </div>
 
@@ -143,14 +250,17 @@ export function FitnessStreakCard() {
           style={{
             padding: '8px 12px',
             borderRadius: 14,
-            background: p.streak > 0 ? 'var(--tertiary-container)' : 'var(--surface-container-high)',
-            color: p.streak > 0 ? 'var(--on-tertiary-container)' : 'var(--on-surface-variant)',
+            background: p.streak > 0
+              ? 'linear-gradient(145deg, rgba(251,146,60,0.22), rgba(234,88,12,0.12))'
+              : 'var(--surface-container-high)',
+            border: p.streak > 0 ? '1px solid rgba(251,146,60,0.45)' : '1px solid var(--outline-variant)',
+            color: p.streak > 0 ? '#FDBA74' : 'var(--on-surface-variant)',
             textAlign: 'center',
             minWidth: 74,
           }}
         >
-          <div style={{ fontWeight: 800, fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
-            <Icon n="local_fire_department" fill style={{ fontSize: 18 }} /> {p.streak}d
+          <div style={{ fontWeight: 900, fontSize: 17, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+            <Icon n="local_fire_department" fill style={{ fontSize: 18, color: p.streak > 0 ? '#FB923C' : undefined }} /> {p.streak}d
           </div>
           <div style={{ fontSize: 10, opacity: 0.85 }}>Best {p.bestStreak}d</div>
         </div>
@@ -159,7 +269,7 @@ export function FitnessStreakCard() {
       <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--outline-variant)' }}>
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <span className="small muted" style={{ fontWeight: 700 }}>TODAY&apos;S XP QUESTS</span>
-          <span className="small" style={{ fontWeight: 700, color: 'var(--primary)' }}>+{p.todayXp} XP today</span>
+          <span className="small" style={{ fontWeight: 700, color: tier.ring }}>+{p.todayXp} XP today</span>
         </div>
         <div className="row wrap" style={{ gap: 6 }}>
           {p.todayQuests.map(q => (
@@ -182,17 +292,65 @@ export function FitnessStreakCard() {
         </div>
       </div>
 
-      {/* Apple Fitness-style Awards Shelf */}
-      <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--outline-variant)' }}>
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-          <span className="small muted" style={{ fontWeight: 700 }}>AWARDS</span>
-          <span className="small muted">{earnedCount} / {p.badges.length} unlocked</span>
+      {/* Apple Fitness-style 3D Awards Showcase */}
+      <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--outline-variant)' }}>
+        <div className="row wrap" style={{ justifyContent: 'space-between', gap: 6, marginBottom: 10 }}>
+          <span className="small muted" style={{ fontWeight: 700 }}>
+            AWARDS ({earnedCount} / {p.badges.length})
+          </span>
+          <div className="row" style={{ gap: 4 }}>
+            {([
+              { id: 'all', label: 'All' },
+              { id: 'earned', label: `Unlocked (${earnedCount})` },
+              { id: 'locked', label: 'Locked' },
+            ] as const).map(f => (
+              <button
+                key={f.id}
+                type="button"
+                className={'chip mini' + (filter === f.id ? ' on' : '')}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 8 }}>
-          {p.badges.map(b => (
-            <button
+
+        {pickedBadge && (
+          <motion.div
+            key={pickedBadge.id}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={spring}
+            className="sync-box"
+            style={{
+              padding: 12,
+              marginBottom: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              borderColor: pickedBadge.earned ? pickedBadge.ring : undefined,
+            }}
+          >
+            <Medal3D b={pickedBadge} size={64} />
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 15 }}>{pickedBadge.title}</div>
+              <div className="small muted">{pickedBadge.desc}</div>
+              <div className="small" style={{ marginTop: 3, fontWeight: 700, color: pickedBadge.earned ? pickedBadge.ring : 'var(--on-surface-variant)' }}>
+                {pickedBadge.earned ? `Unlocked · Finished ${pickedBadge.count}×` : 'Locked — keep going to unlock'}
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(74px, 1fr))', gap: 10 }}>
+          {visibleBadges.map(b => (
+            <motion.button
               key={b.id}
               type="button"
+              whileHover={{ scale: 1.07, y: -2 }}
+              whileTap={{ scale: 0.94 }}
+              transition={spring}
               onClick={() => setPickedBadge(cur => cur?.id === b.id ? null : b)}
               title={`${b.title}: ${b.desc}`}
               style={{
@@ -203,73 +361,19 @@ export function FitnessStreakCard() {
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 5,
-                opacity: b.earned ? 1 : 0.38,
+                gap: 6,
+                opacity: b.earned ? 1 : 0.34,
                 filter: b.earned ? 'none' : 'grayscale(1)',
                 color: 'inherit',
               }}
             >
-              {/* Hexagonal / octagonal Apple Fitness-style metallic medal */}
-              <div style={{ position: 'relative' }}>
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    clipPath: 'polygon(50% 2%, 93% 26%, 93% 74%, 50% 98%, 7% 74%, 7% 26%)',
-                    background: b.earned ? b.color : 'var(--surface-container-highest)',
-                    display: 'grid',
-                    placeItems: 'center',
-                    boxShadow: b.earned ? `0 4px 12px ${b.ring}44` : 'none',
-                    padding: 3,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      clipPath: 'polygon(50% 4%, 91% 27%, 91% 73%, 50% 96%, 9% 73%, 9% 27%)',
-                      background: b.earned
-                        ? 'linear-gradient(160deg, rgba(14,16,22,0.55) 0%, rgba(14,16,22,0.82) 100%)'
-                        : 'var(--surface-container)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: b.earned ? b.ring : 'var(--on-surface-variant)',
-                    }}
-                  >
-                    <Icon n={b.icon} fill={b.earned} style={{ fontSize: 20 }} />
-                  </div>
-                </div>
-                {b.count > 0 && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: -4,
-                      right: -6,
-                      padding: '1px 5px',
-                      borderRadius: 999,
-                      background: b.ring,
-                      color: '#0A0D10',
-                      fontSize: 9,
-                      fontWeight: 800,
-                      lineHeight: 1.3,
-                      boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
-                    }}
-                  >
-                    ×{b.count}
-                  </span>
-                )}
-              </div>
+              <Medal3D b={b} size={52} />
               <span style={{ fontSize: 10, fontWeight: 700, textAlign: 'center', lineHeight: 1.2 }}>
                 {b.title}
               </span>
-            </button>
+            </motion.button>
           ))}
         </div>
-        {pickedBadge && (
-          <div className="small muted" style={{ marginTop: 8, padding: '6px 10px', borderRadius: 10, background: 'var(--surface-container-high)' }}>
-            <b>{pickedBadge.title}</b> — {pickedBadge.desc} ({pickedBadge.earned ? `Finished ${pickedBadge.count}×` : 'Locked'})
-          </div>
-        )}
       </div>
     </section>
   )
