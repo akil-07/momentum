@@ -13,6 +13,7 @@ import { StorageBanner } from './components/ErrorBoundary'
 import { useAuth } from './firebase'
 import { lookupFriendByCode, publishMyProfile } from './friends'
 import { sfx } from './sound'
+import { computeFitnessProgress } from './fitnessRank'
 import { generateDailyVerdict } from './dailyVerdict'
 import { onAfterSync, syncForUser, useSync } from './sync'
 
@@ -115,6 +116,7 @@ export default function App() {
   const today = dateKey()
   const kcal = useStore(s => dayCalories(s.days[today]))
   const target = useStore(s => s.settings.calorieTarget || 2000)
+  const fp = computeFitnessProgress(useStore(s => s))
 
   useEffect(() => {
     document.title = kcal > 0 ? `${kcal}/${target} kcal · Momentum` : 'Momentum Fitness'
@@ -144,6 +146,9 @@ export default function App() {
         <div className="main">
           <header className="topbar">
             <div className="brand"><Shape shape="cookie9" size={100} spin={10} className="brand-shape" /><span>Momentum</span></div>
+            <button className="dis-pill hi" onClick={() => go('fitness')} title={`Streak ${fp.streak}d · Lv. ${fp.lvl} (${fp.title})`}>
+              <Icon n="local_fire_department" fill /><b>{fp.streak}d</b><span className="small muted">· Lv {fp.lvl}</span>
+            </button>
             <button className="dis-pill hi" onClick={() => go('fitness')} title="Calories eaten today">
               <Icon n="restaurant" fill /><b>{kcal.toLocaleString()}</b><span className="small muted">/ {target.toLocaleString()}</span>
             </button>

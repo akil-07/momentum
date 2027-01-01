@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { addDays, dateKey, dayCalories, getState, latestWeight, liveMeals, removeMeal, setSettings, useStore } from '../store'
 import { BodyMetrics } from './BodyMetrics'
 import { CalorieTracker } from './CalorieTracker'
+import { FitnessStreakCard } from './FitnessStreakCard'
 import { IconBtn } from './common'
 import { Icon } from './fx'
 import { WavyBar } from './shapes'
@@ -126,6 +127,7 @@ export function Fitness({ view = 'today' }: { view?: 'today' | 'body' }) {
 
       <div className="cols side-first">
         <div className="col-main">
+          <FitnessStreakCard />
           {/* Calories & Macros Table */}
           <section className="card" aria-label="Calories and Macros Table">
             <div className="card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
