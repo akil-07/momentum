@@ -12,8 +12,8 @@ export function FitnessStreakCard() {
     <section className="card" aria-label="Fitness streak and level">
       <div className="row" style={{ gap: 12, alignItems: 'center' }}>
         <div style={{ position: 'relative', width: 52, height: 52, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-          <Shape shape={p.lvl >= 10 ? 'sunny' : 'cookie9'} size={52} style={{ color: 'var(--primary-container)' }} />
-          <span style={{ position: 'relative', fontWeight: 800, fontSize: 16, color: 'var(--on-primary-container)' }}>
+          <Shape shape={p.lvl >= 10 ? 'sunny' : 'cookie9'} size={52} style={{ position: 'absolute', inset: 0, color: 'var(--primary-container)' }} />
+          <span style={{ position: 'relative', zIndex: 1, fontWeight: 800, fontSize: 18, color: 'var(--on-primary-container)' }}>
             {p.lvl}
           </span>
         </div>
