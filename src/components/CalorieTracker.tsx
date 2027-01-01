@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { addMeal, dateKey, dayCalories, getState, latestWeight, liveMeals, liveSavedFoods, removeMeal, removeSavedFood, saveFoodLabel, setSettings, setSteps, toast, useStore } from '../store'
 import { getSyncCfg, isFirebaseUrl } from '../sync'
-import { analyzeFoodPhoto, analyzeFoodPhotos, compressFoodImage, makeMealThumb, type DetectedFood } from '../foodVision'
+import { analyzeFoodPhoto, analyzeFoodPhotos, analyzeFoodText, compressFoodImage, makeMealThumb, type DetectedFood } from '../foodVision'
+import { searchFoodDb } from '../foodDb'
 import { Btn, Chips, Field, IconBtn, Sheet, spring } from './common'
 import { Icon } from './fx'
 import { Shape, WavyBar } from './shapes'
@@ -54,6 +55,12 @@ export function CalorieTracker() {
   const [correctionNote, setCorrectionNote] = useState('')
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [previewMeal, setPreviewMeal] = useState<{ name: string; photos: string[] } | null>(null)
+
+  // HealthifyMe-style Find / Tell Food state
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
+  const [findBusy, setFindBusy] = useState(false)
+  const [findErr, setFindErr] = useState('')
 
   // Save Meal & Capture Nutrition Label state
   const labelCameraRef = useRef<HTMLInputElement>(null)
@@ -206,6 +213,33 @@ export function CalorieTracker() {
     setSfCarbs('')
     setSfFat('')
     setSfKeywords('')
+  }
+
+  const handleFindWithAi = async () => {
+    const q = findQuery.trim()
+    if (!q || findBusy) return
+    if (!visionKey.trim()) {
+      setFindErr('Add your free Gemini API key in Settings or Scan Food to use AI meal breakdown.')
+      return
+    }
+    setFindBusy(true)
+    setFindErr('')
+    try {
+      const res = await analyzeFoodText(q, visionProvider, visionKey, savedFoods)
+      setFindOpen(false)
+      setSnapImgs([])
+      setCorrectionNote('')
+      setSummary(res.summary)
+      setItems(res.items)
+      setSaveScanAsMeal(false)
+      setSaveScanName(res.items.length === 1 ? res.items[0].name : res.items.map(x => x.name).join(' + '))
+      setEditingItemId(null)
+      setSnapOpen(true)
+    } catch (e) {
+      setFindErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setFindBusy(false)
+    }
   }
 
   const toggleKeep = (id: string) => setItems(xs => xs.map(x => x.id === id ? { ...x, keep: !x.keep } : x))
@@ -372,6 +406,14 @@ export function CalorieTracker() {
           title="Upload food photo from gallery"
           onClick={() => fileRef.current?.click()}
         />
+        <Btn
+          size="sm"
+          kind="tonal"
+          icon="search"
+          onClick={() => { setFindErr(''); setFindOpen(true) }}
+        >
+          Find food
+        </Btn>
         <Btn
           size="sm"
           kind="tonal"
@@ -1114,6 +1156,99 @@ export function CalorieTracker() {
               style={{ width: '100%', maxHeight: 340, objectFit: 'contain', borderRadius: 14, background: '#000' }}
             />
           ))}
+        </div>
+      </Sheet>
+
+      {/* HealthifyMe-style Find / Tell Food in Text Sheet */}
+      <Sheet open={findOpen} onClose={() => setFindOpen(false)} title="Find or Tell Food">
+        <div className="form" style={{ gap: 12 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <input
+              autoFocus
+              value={findQuery}
+              onChange={e => setFindQuery(e.target.value)}
+              placeholder="e.g. 2 idlis with sambar, 150g paneer, 2 boiled eggs..."
+              style={{ flex: 1, minWidth: 0, padding: '8px 12px', borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--outline-variant)', color: 'inherit', fontSize: 13 }}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void handleFindWithAi() } }}
+            />
+            <Btn
+              size="sm"
+              icon="auto_awesome"
+              disabled={!findQuery.trim() || findBusy}
+              onClick={() => void handleFindWithAi()}
+            >
+              {findBusy ? 'Finding…' : 'AI Find'}
+            </Btn>
+          </div>
+          {findErr && <div className="small err">{findErr}</div>}
+
+          <div className="small muted" style={{ fontSize: 11 }}>
+            Tap a food below for instant logging, or type a full meal and tap <b>AI Find</b> for a complete macro breakdown &amp; diet verdict.
+          </div>
+
+          {(() => {
+            const matches = searchFoodDb(findQuery, savedFoods)
+            if (!matches.length) {
+              return (
+                <div className="sync-box" style={{ padding: 14, textAlign: 'center' }}>
+                  <p className="small muted" style={{ margin: '0 0 8px' }}>
+                    No exact match in quick list for &ldquo;{findQuery}&rdquo;.
+                  </p>
+                  <Btn size="sm" icon="auto_awesome" disabled={findBusy} onClick={() => void handleFindWithAi()}>
+                    {findBusy ? 'Finding…' : `Ask AI for "${findQuery}"`}
+                  </Btn>
+                </div>
+              )
+            }
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 380, overflowY: 'auto' }}>
+                {matches.map(it => (
+                  <div
+                    key={it.id}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 12,
+                      background: 'var(--surface-container-high)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 650, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>{it.name}</span>
+                        {it.saved && <span className="chip mini" style={{ fontSize: 10, padding: '1px 6px' }}>Saved</span>}
+                      </div>
+                      <div className="small muted" style={{ fontSize: 11 }}>
+                        {it.portion} · <b>{it.kcal} kcal</b> · P:{it.protein}g C:{it.carbs}g F:{it.fat}g
+                      </div>
+                    </div>
+                    <div className="row" style={{ gap: 4 }}>
+                      {[0.5, 1, 2].map(mult => (
+                        <button
+                          key={mult}
+                          type="button"
+                          className="chip mini"
+                          title={`Log ${mult}× (${Math.round(it.kcal * mult)} kcal)`}
+                          onClick={() => {
+                            const label = mult === 1 ? `${it.name} (${it.portion})` : `${it.name} (${mult}× ${it.portion})`
+                            addMeal(label, Math.round(it.kcal * mult), {
+                              protein: Math.round(it.protein * mult),
+                              carbs: Math.round(it.carbs * mult),
+                              fat: Math.round(it.fat * mult),
+                            })
+                            setFindOpen(false)
+                          }}
+                        >
+                          {mult === 1 ? '+1×' : `${mult}×`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
         </div>
       </Sheet>
     </section>

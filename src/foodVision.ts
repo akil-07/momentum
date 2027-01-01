@@ -303,3 +303,120 @@ export async function analyzeFoodPhoto(
 ): Promise<FoodAnalysis> {
   return analyzeFoodPhotos([{ base64, mime }], provider, apiKey, savedFoods, userNote)
 }
+
+export async function analyzeFoodText(
+  description: string,
+  provider: 'gemini' | 'openai',
+  apiKey: string,
+  savedFoods?: SavedFood[]
+): Promise<FoodAnalysis> {
+  const key = apiKey.replace(/\s+/g, '')
+  const textQuery = description.trim()
+  if (!textQuery) throw new Error('Enter what you ate first')
+  if (!key) throw new Error('Please add your free Gemini API key first')
+
+  const list = (savedFoods || []).filter(f => !f.del)
+  const savedBlock = list.length
+    ? `\n\nUSER'S SAVED FOODS (use these exact values if matched, scaled by quantity):\n${list.map(f => `- "${f.name}" (${f.portion}): ${f.kcal} kcal, P:${f.protein}g C:${f.carbs}g F:${f.fat}g`).join('\n')}`
+    : ''
+
+  const systemPrompt = `You are a precision nutritionist AI (like HealthifyMe).
+The user will describe a meal or food they ate in plain text (including quantities, weights in grams/ml, or cooking notes like "no oil").
+Break it down into distinct food items with accurate calories and macros (kcal ≈ protein*4 + carbs*4 + fat*9).${savedBlock}
+
+Return ONLY valid JSON:
+{
+  "summary": "Brief 1-sentence summary of the meal",
+  "items": [
+    {
+      "name": "Food item name",
+      "portion": "Exact quantity/weight described",
+      "kcal": 250,
+      "protein": 10,
+      "carbs": 30,
+      "fat": 8
+    }
+  ]
+}`
+
+  try {
+    const proxyRes = await fetch('/api/fitness-coach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        apiKey: key,
+        provider,
+        systemPrompt,
+        messages: [{ role: 'user', content: textQuery }],
+      }),
+    })
+    const ct = proxyRes.headers.get('content-type') || ''
+    if (ct.includes('application/json')) {
+      const pData = await proxyRes.json() as { text?: string; error?: string }
+      if (proxyRes.ok && pData.text) return parseResult(pData.text)
+      if (!proxyRes.ok && pData.error && ![404, 502, 503, 504].includes(proxyRes.status)) {
+        throw new Error(pData.error)
+      }
+    }
+  } catch (e) {
+    if (e instanceof Error && !e.message.includes('Load failed') && !e.message.includes('Failed to fetch')) {
+      throw e
+    }
+  }
+
+  if (provider === 'openai') {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: textQuery },
+        ],
+      }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({})) as { error?: { message?: string } }
+      throw new Error(err?.error?.message || `OpenAI API error (${res.status})`)
+    }
+    const data = await res.json() as { choices?: Array<{ message?: { content?: string } }> }
+    return parseResult(data.choices?.[0]?.message?.content || '')
+  }
+
+  let lastError = 'Gemini API request failed'
+  const retryStatuses = new Set([404, 429, 500, 502, 503, 504])
+  for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash']) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`
+    const genCfg = {
+      temperature: 0,
+      responseMimeType: 'application/json',
+      ...(model.startsWith('gemini-2.5-') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    }
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: textQuery }] }],
+          generationConfig: genCfg,
+        }),
+      })
+      if (res.ok) {
+        const data = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+        return parseResult(data.candidates?.[0]?.content?.parts?.[0]?.text || '')
+      }
+      const err = await res.json().catch(() => ({})) as { error?: { message?: string } }
+      lastError = err?.error?.message || `Gemini API error (${res.status})`
+      if (retryStatuses.has(res.status)) continue
+      throw new Error(lastError)
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e)
+    }
+  }
+  throw new Error(lastError)
+}
