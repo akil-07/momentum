@@ -93,9 +93,12 @@ export function computeFitnessProgress(s: State): FitnessProgress {
   let todayXp = 0
   let todayQuests: DailyQuestStatus[] = []
   let maxSteps = 0
+  let totalSteps = 0
   let maxBurn = 0
   let anyMeal = false
-  let anyProteinHit = false
+  let proteinDays = 0
+  let budgetDays = 0
+  let weightDays = 0
   let anyPerfect = false
 
   for (const k of keys) {
@@ -103,16 +106,21 @@ export function computeFitnessProgress(s: State): FitnessProgress {
     const res = evalDay(day, calTarget, stepsTarget, pTarget)
     totalXp += res.xp
     if (res.active) activeSet.add(k)
-    if ((day?.steps || 0) > maxSteps) maxSteps = day.steps || 0
+    const stp = day?.steps || 0
+    if (stp > maxSteps) maxSteps = stp
+    totalSteps += stp
     if ((day?.activeKcal || 0) > maxBurn) maxBurn = day.activeKcal || 0
     if (res.quests.find(q => q.id === 'food')?.done) anyMeal = true
-    if (res.quests.find(q => q.id === 'protein')?.done) anyProteinHit = true
+    if (res.quests.find(q => q.id === 'budget')?.done) budgetDays++
+    if (res.quests.find(q => q.id === 'protein')?.done) proteinDays++
+    if (res.quests.find(q => q.id === 'weight')?.done) weightDays++
     if (res.quests.every(q => q.done)) anyPerfect = true
     if (k === today) {
       todayXp = res.xp
       todayQuests = res.quests
     }
   }
+  const savedCount = Object.values(s.savedFoods || {}).filter(f => !f.del).length
 
   if (!todayQuests.length) {
     const res = evalDay(undefined, calTarget, stepsTarget, pTarget)
@@ -148,14 +156,35 @@ export function computeFitnessProgress(s: State): FitnessProgress {
   const rankIdx = Math.min(FITNESS_RANKS.length - 1, Math.floor((lvl - 1) / 3))
 
   const badges: FitnessBadge[] = [
+    // Streaks
     { id: 'first', title: 'First Step', desc: 'Log your first meal', icon: 'restaurant', color: 'linear-gradient(145deg, #34D399, #059669)', ring: '#A7F3D0', earned: anyMeal },
+    { id: 'streak3', title: '3-Day Spark', desc: 'Reach a 3-day streak', icon: 'bolt', color: 'linear-gradient(145deg, #FDE047, #CA8A04)', ring: '#FEF08A', earned: bestStreak >= 3 },
     { id: 'streak7', title: '7-Day Flame', desc: 'Reach a 7-day streak', icon: 'local_fire_department', color: 'linear-gradient(145deg, #FB923C, #EA580C)', ring: '#FED7AA', earned: bestStreak >= 7 },
     { id: 'streak14', title: '2-Week Streak', desc: 'Reach a 14-day streak', icon: 'whatshot', color: 'linear-gradient(145deg, #F43F5E, #BE123C)', ring: '#FECDD3', earned: bestStreak >= 14 },
     { id: 'streak30', title: 'Monthly Iron', desc: 'Reach a 30-day streak', icon: 'workspace_premium', color: 'linear-gradient(145deg, #FBBF24, #D97706)', ring: '#FDE68A', earned: bestStreak >= 30 },
+    { id: 'streak60', title: '60-Day Titan', desc: 'Reach a 60-day streak', icon: 'diamond', color: 'linear-gradient(145deg, #F472B6, #9333EA)', ring: '#F5D0FE', earned: bestStreak >= 60 },
+    // Steps & Distance
+    { id: 'steps5k', title: '5K Mover', desc: 'Walk 5,000+ steps in a day', icon: 'footprint', color: 'linear-gradient(145deg, #2DD4BF, #0D9488)', ring: '#99F6E4', earned: maxSteps >= 5000 },
     { id: 'steps10k', title: '10K Club', desc: 'Walk 10,000+ steps in a day', icon: 'directions_walk', color: 'linear-gradient(145deg, #38BDF8, #0284C7)', ring: '#BAE6FD', earned: maxSteps >= 10000 },
-    { id: 'burn400', title: 'Ring Closer', desc: 'Burn 400+ active kcal in a day', icon: 'bolt', color: 'linear-gradient(145deg, #FA114F, #C80D3E)', ring: '#FDA4AF', earned: maxBurn >= 400 },
-    { id: 'protein', title: 'Protein Pro', desc: 'Hit 85%+ protein goal', icon: 'egg_alt', color: 'linear-gradient(145deg, #A3E635, #4D7C0F)', ring: '#D9F99D', earned: anyProteinHit },
+    { id: 'steps15k', title: '15K Strider', desc: 'Walk 15,000+ steps in a day', icon: 'directions_run', color: 'linear-gradient(145deg, #60A5FA, #2563EB)', ring: '#BFDBFE', earned: maxSteps >= 15000 },
+    { id: 'steps20k', title: '20K Ultra', desc: 'Walk 20,000+ steps in a day', icon: 'sprint', color: 'linear-gradient(145deg, #818CF8, #4F46E5)', ring: '#C7D2FE', earned: maxSteps >= 20000 },
+    { id: 'steps100k', title: '100K Total', desc: 'Walk 100,000+ lifetime steps', icon: 'route', color: 'linear-gradient(145deg, #22D3EE, #0891B2)', ring: '#A5F3FC', earned: totalSteps >= 100000 },
+    { id: 'steps500k', title: '500K Legend', desc: 'Walk 500,000+ lifetime steps', icon: 'public', color: 'linear-gradient(145deg, #A78BFA, #6D28D9)', ring: '#DDD6FE', earned: totalSteps >= 500000 },
+    // Active Burn
+    { id: 'burn250', title: 'Burner 250', desc: 'Burn 250+ active kcal in a day', icon: 'flame', color: 'linear-gradient(145deg, #FB7185, #E11D48)', ring: '#FFE4E6', earned: maxBurn >= 250 },
+    { id: 'burn400', title: 'Ring Closer', desc: 'Burn 400+ active kcal in a day', icon: 'favorite', color: 'linear-gradient(145deg, #FA114F, #C80D3E)', ring: '#FDA4AF', earned: maxBurn >= 400 },
+    { id: 'burn600', title: 'Inferno 600', desc: 'Burn 600+ active kcal in a day', icon: 'flash_on', color: 'linear-gradient(145deg, #FF5E3A, #D90429)', ring: '#FFD6CC', earned: maxBurn >= 600 },
+    // Nutrition & Habits
+    { id: 'protein', title: 'Protein Pro', desc: 'Hit 85%+ protein goal', icon: 'egg_alt', color: 'linear-gradient(145deg, #A3E635, #4D7C0F)', ring: '#D9F99D', earned: proteinDays >= 1 },
+    { id: 'protein5', title: 'Protein 5×', desc: 'Hit protein goal on 5 days', icon: 'fitness_center', color: 'linear-gradient(145deg, #4ADE80, #15803D)', ring: '#BBF7D0', earned: proteinDays >= 5 },
+    { id: 'budget10', title: 'Deficit 10×', desc: 'Stay on calorie target 10 days', icon: 'target', color: 'linear-gradient(145deg, #34D399, #047857)', ring: '#A7F3D0', earned: budgetDays >= 10 },
+    { id: 'scale5', title: 'Scale Tracker', desc: 'Log your weight 5+ times', icon: 'monitor_weight', color: 'linear-gradient(145deg, #94A3B8, #475569)', ring: '#E2E8F0', earned: weightDays >= 5 },
+    { id: 'labels3', title: 'Label Pro', desc: 'Save 3+ meals or labels', icon: 'bookmark_added', color: 'linear-gradient(145deg, #FBBF24, #B45309)', ring: '#FEF3C7', earned: savedCount >= 3 },
+    // Mastery & Levels
     { id: 'perfect', title: 'Perfect Day', desc: 'Complete all 6 XP quests in a day', icon: 'verified', color: 'linear-gradient(145deg, #C084FC, #7E22CE)', ring: '#E9D5FF', earned: anyPerfect },
+    { id: 'lvl5', title: 'Rising Star', desc: 'Reach Fitness Level 5', icon: 'star', color: 'linear-gradient(145deg, #22D3EE, #2563EB)', ring: '#BAE6FD', earned: lvl >= 5 },
+    { id: 'lvl10', title: 'Double Digits', desc: 'Reach Fitness Level 10', icon: 'military_tech', color: 'linear-gradient(145deg, #E879F9, #9333EA)', ring: '#F5D0FE', earned: lvl >= 10 },
+    { id: 'lvl20', title: 'Hall of Fame', desc: 'Reach Fitness Level 20', icon: 'crown', color: 'linear-gradient(145deg, #FDE047, #EA580C)', ring: '#FEF08A', earned: lvl >= 20 },
   ]
 
   return {
