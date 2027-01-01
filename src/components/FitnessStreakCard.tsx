@@ -1,21 +1,128 @@
+import { motion } from 'motion/react'
 import { computeFitnessProgress } from '../fitnessRank'
 import { useStore } from '../store'
 import { Icon } from './fx'
 import { Shape, WavyBar } from './shapes'
 
+function badgeTier(lvl: number) {
+  if (lvl >= 20) return { grad: 'linear-gradient(135deg, #FF3B6B 0%, #FF9F1C 50%, #FFD166 100%)', glow: '#FF3B6B', ring: '#FFD166', icon: 'workspace_premium' }
+  if (lvl >= 15) return { grad: 'linear-gradient(135deg, #FFD166 0%, #F77F00 100%)', glow: '#FFB703', ring: '#FFE699', icon: 'military_tech' }
+  if (lvl >= 10) return { grad: 'linear-gradient(135deg, #C77DFF 0%, #7B2CBF 100%)', glow: '#9D4EDD', ring: '#E0AAFF', icon: 'auto_awesome' }
+  if (lvl >= 5) return { grad: 'linear-gradient(135deg, #00F5D4 0%, #00BBF9 100%)', glow: '#00E5C3', ring: '#9EF8E8', icon: 'bolt' }
+  return { grad: 'linear-gradient(135deg, #92E82A 0%, #2EC4B6 100%)', glow: '#92E82A', ring: '#C9F79B', icon: 'shield' }
+}
+
 export function FitnessStreakCard() {
   const state = useStore(s => s)
   const p = computeFitnessProgress(state)
   const pct = p.need > 0 ? p.into / p.need : 0
+  const tier = badgeTier(p.lvl)
 
   return (
     <section className="card" aria-label="Fitness streak and level">
-      <div className="row" style={{ gap: 12, alignItems: 'center' }}>
-        <div style={{ position: 'relative', width: 52, height: 52, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-          <Shape shape={p.lvl >= 10 ? 'sunny' : 'cookie9'} size={52} style={{ position: 'absolute', inset: 0, color: 'var(--primary-container)' }} />
-          <span style={{ position: 'relative', zIndex: 1, fontWeight: 800, fontSize: 18, color: 'var(--on-primary-container)' }}>
-            {p.lvl}
-          </span>
+      <div className="row" style={{ gap: 14, alignItems: 'center' }}>
+        <div
+          style={{
+            position: 'relative',
+            width: 66,
+            height: 66,
+            display: 'grid',
+            placeItems: 'center',
+            flexShrink: 0,
+          }}
+        >
+          {/* Rotating outer energy crest */}
+          <motion.div
+            animate={{ rotate: 360 }}
+            transition={{ repeat: Infinity, duration: 18, ease: 'linear' }}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'grid',
+              placeItems: 'center',
+              filter: `drop-shadow(0 0 10px ${tier.glow}88)`,
+            }}
+          >
+            <Shape
+              shape={p.lvl >= 15 ? 'sunny' : p.lvl >= 10 ? 'burst' : 'cookie9'}
+              size={66}
+              style={{ color: tier.glow, opacity: 0.35 }}
+            />
+          </motion.div>
+
+          {/* Inner metallic/neon shield */}
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 1,
+              width: 48,
+              height: 48,
+              borderRadius: 16,
+              transform: 'rotate(45deg)',
+              background: tier.grad,
+              padding: 2,
+              boxShadow: `0 4px 16px ${tier.glow}55, inset 0 1px 2px rgba(255,255,255,0.6)`,
+              display: 'grid',
+              placeItems: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                borderRadius: 14,
+                background: 'linear-gradient(160deg, rgba(16,18,24,0.88) 0%, rgba(16,18,24,0.62) 100%)',
+                border: `1px solid ${tier.ring}66`,
+                display: 'grid',
+                placeItems: 'center',
+              }}
+            >
+              <div
+                style={{
+                  transform: 'rotate(-45deg)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  lineHeight: 1,
+                }}
+              >
+                <span style={{ fontSize: 8, fontWeight: 800, letterSpacing: '0.12em', color: tier.ring }}>
+                  LVL
+                </span>
+                <span
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 900,
+                    background: tier.grad,
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                  }}
+                >
+                  {p.lvl}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Top accent icon */}
+          <div
+            style={{
+              position: 'absolute',
+              top: -2,
+              right: -2,
+              zIndex: 2,
+              width: 20,
+              height: 20,
+              borderRadius: 999,
+              background: tier.grad,
+              color: '#0A0D10',
+              display: 'grid',
+              placeItems: 'center',
+              boxShadow: `0 2px 6px ${tier.glow}88`,
+            }}
+          >
+            <Icon n={tier.icon} fill style={{ fontSize: 12 }} />
+          </div>
         </div>
 
         <div className="grow" style={{ minWidth: 0 }}>
