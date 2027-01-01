@@ -20,6 +20,16 @@ export interface DailyQuestStatus {
   done: boolean
 }
 
+export interface FitnessBadge {
+  id: string
+  title: string
+  desc: string
+  icon: string
+  color: string
+  ring: string
+  earned: boolean
+}
+
 export interface FitnessProgress {
   xp: number
   lvl: number
@@ -30,6 +40,7 @@ export interface FitnessProgress {
   bestStreak: number
   todayXp: number
   todayQuests: DailyQuestStatus[]
+  badges: FitnessBadge[]
 }
 
 function evalDay(
@@ -81,11 +92,22 @@ export function computeFitnessProgress(s: State): FitnessProgress {
   const activeSet = new Set<string>()
   let todayXp = 0
   let todayQuests: DailyQuestStatus[] = []
+  let maxSteps = 0
+  let maxBurn = 0
+  let anyMeal = false
+  let anyProteinHit = false
+  let anyPerfect = false
 
   for (const k of keys) {
-    const res = evalDay(s.days[k], calTarget, stepsTarget, pTarget)
+    const day = s.days[k]
+    const res = evalDay(day, calTarget, stepsTarget, pTarget)
     totalXp += res.xp
     if (res.active) activeSet.add(k)
+    if ((day?.steps || 0) > maxSteps) maxSteps = day.steps || 0
+    if ((day?.activeKcal || 0) > maxBurn) maxBurn = day.activeKcal || 0
+    if (res.quests.find(q => q.id === 'food')?.done) anyMeal = true
+    if (res.quests.find(q => q.id === 'protein')?.done) anyProteinHit = true
+    if (res.quests.every(q => q.done)) anyPerfect = true
     if (k === today) {
       todayXp = res.xp
       todayQuests = res.quests
@@ -125,6 +147,17 @@ export function computeFitnessProgress(s: State): FitnessProgress {
   const need = xpFor(lvl)
   const rankIdx = Math.min(FITNESS_RANKS.length - 1, Math.floor((lvl - 1) / 3))
 
+  const badges: FitnessBadge[] = [
+    { id: 'first', title: 'First Step', desc: 'Log your first meal', icon: 'restaurant', color: 'linear-gradient(145deg, #34D399, #059669)', ring: '#A7F3D0', earned: anyMeal },
+    { id: 'streak7', title: '7-Day Flame', desc: 'Reach a 7-day streak', icon: 'local_fire_department', color: 'linear-gradient(145deg, #FB923C, #EA580C)', ring: '#FED7AA', earned: bestStreak >= 7 },
+    { id: 'streak14', title: '2-Week Streak', desc: 'Reach a 14-day streak', icon: 'whatshot', color: 'linear-gradient(145deg, #F43F5E, #BE123C)', ring: '#FECDD3', earned: bestStreak >= 14 },
+    { id: 'streak30', title: 'Monthly Iron', desc: 'Reach a 30-day streak', icon: 'workspace_premium', color: 'linear-gradient(145deg, #FBBF24, #D97706)', ring: '#FDE68A', earned: bestStreak >= 30 },
+    { id: 'steps10k', title: '10K Club', desc: 'Walk 10,000+ steps in a day', icon: 'directions_walk', color: 'linear-gradient(145deg, #38BDF8, #0284C7)', ring: '#BAE6FD', earned: maxSteps >= 10000 },
+    { id: 'burn400', title: 'Ring Closer', desc: 'Burn 400+ active kcal in a day', icon: 'bolt', color: 'linear-gradient(145deg, #FA114F, #C80D3E)', ring: '#FDA4AF', earned: maxBurn >= 400 },
+    { id: 'protein', title: 'Protein Pro', desc: 'Hit 85%+ protein goal', icon: 'egg_alt', color: 'linear-gradient(145deg, #A3E635, #4D7C0F)', ring: '#D9F99D', earned: anyProteinHit },
+    { id: 'perfect', title: 'Perfect Day', desc: 'Complete all 6 XP quests in a day', icon: 'verified', color: 'linear-gradient(145deg, #C084FC, #7E22CE)', ring: '#E9D5FF', earned: anyPerfect },
+  ]
+
   return {
     xp: totalXp,
     lvl,
@@ -135,5 +168,6 @@ export function computeFitnessProgress(s: State): FitnessProgress {
     bestStreak,
     todayXp,
     todayQuests,
+    badges,
   }
 }

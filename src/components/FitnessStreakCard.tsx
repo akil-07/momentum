@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { motion } from 'motion/react'
-import { computeFitnessProgress } from '../fitnessRank'
+import { computeFitnessProgress, type FitnessBadge } from '../fitnessRank'
 import { useStore } from '../store'
 import { Icon } from './fx'
 import { Shape, WavyBar } from './shapes'
@@ -17,6 +18,8 @@ export function FitnessStreakCard() {
   const p = computeFitnessProgress(state)
   const pct = p.need > 0 ? p.into / p.need : 0
   const tier = badgeTier(p.lvl)
+  const [pickedBadge, setPickedBadge] = useState<FitnessBadge | null>(null)
+  const earnedCount = p.badges.filter(b => b.earned).length
 
   return (
     <section className="card" aria-label="Fitness streak and level">
@@ -177,6 +180,75 @@ export function FitnessStreakCard() {
             </span>
           ))}
         </div>
+      </div>
+
+      {/* Apple Fitness-style Awards Shelf */}
+      <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--outline-variant)' }}>
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+          <span className="small muted" style={{ fontWeight: 700 }}>AWARDS</span>
+          <span className="small muted">{earnedCount} / {p.badges.length} unlocked</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 8 }}>
+          {p.badges.map(b => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setPickedBadge(cur => cur?.id === b.id ? null : b)}
+              title={`${b.title}: ${b.desc}`}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '4px 2px',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 5,
+                opacity: b.earned ? 1 : 0.38,
+                filter: b.earned ? 'none' : 'grayscale(1)',
+                color: 'inherit',
+              }}
+            >
+              {/* Hexagonal / octagonal Apple Fitness-style metallic medal */}
+              <div
+                style={{
+                  width: 48,
+                  height: 48,
+                  clipPath: 'polygon(50% 2%, 93% 26%, 93% 74%, 50% 98%, 7% 74%, 7% 26%)',
+                  background: b.earned ? b.color : 'var(--surface-container-highest)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  boxShadow: b.earned ? `0 4px 12px ${b.ring}44` : 'none',
+                  padding: 3,
+                }}
+              >
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    clipPath: 'polygon(50% 4%, 91% 27%, 91% 73%, 50% 96%, 9% 73%, 9% 27%)',
+                    background: b.earned
+                      ? 'linear-gradient(160deg, rgba(14,16,22,0.55) 0%, rgba(14,16,22,0.82) 100%)'
+                      : 'var(--surface-container)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: b.earned ? b.ring : 'var(--on-surface-variant)',
+                  }}
+                >
+                  <Icon n={b.icon} fill={b.earned} style={{ fontSize: 20 }} />
+                </div>
+              </div>
+              <span style={{ fontSize: 10, fontWeight: 700, textAlign: 'center', lineHeight: 1.2 }}>
+                {b.title}
+              </span>
+            </button>
+          ))}
+        </div>
+        {pickedBadge && (
+          <div className="small muted" style={{ marginTop: 8, padding: '6px 10px', borderRadius: 10, background: 'var(--surface-container-high)' }}>
+            <b>{pickedBadge.title}</b> — {pickedBadge.desc} ({pickedBadge.earned ? 'Unlocked!' : 'Locked'})
+          </div>
+        )}
       </div>
     </section>
   )
